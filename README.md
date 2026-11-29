@@ -18,16 +18,23 @@ bluefin/
 │   ├── health-check.sh       nightly read-only health report
 │   ├── brief.sh              weekly / monthly short briefs (health, fixes, changes)
 │   ├── clean-to-delete.sh    reminder + cleanup for ~/ai/_to_delete
-│   └── lid-is-open.sh        PAM lid check (installed to /usr/local/bin/lid-is-open)
+│   ├── lid-is-open.sh        PAM lid check (installed to /usr/local/bin/lid-is-open)
+│   ├── obsidian-mirror.sh    one-way copy of ~/ai/notes into the AI-Vault (95-Mirror)
+│   ├── obsidian-vault-check.sh  read-only AI-Vault health check
+│   └── publish-notes.sh      copy notes to ~/ai/notes, Syncthing notes and the vault (pubmdnotes)
 ├── systemd/
 │   ├── bluefin-health.service / .timer
 │   ├── brew-update.service    / .timer
 │   ├── brew-upgrade.service   / .timer
 │   ├── brief@.service + brief-weekly.timer / brief-monthly.timer
 │   ├── clean-to-delete.service / .timer
+│   ├── obsidian-mirror.service / .timer
 │   └── uresourced.service.d/restart.conf   drop-in: restart Fedora's uresourced user service after a crash
 └── uupd/
     └── config.json           turns off uupd's brew module (installed to /etc/uupd/config.json; system-level, needs sudo)
+mac/
+└── scripts/
+    └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
 ```
 
 ## Automations
@@ -40,8 +47,9 @@ bluefin/
 | `clean-to-delete.timer` | Daily 10:00 | Reminds about, then deletes, old files in `~/ai/_to_delete` |
 | `brief-weekly.timer` | Sundays 18:00 | Short brief of the previous Sunday–Saturday |
 | `brief-monthly.timer` | 1st of month 09:00 | Short brief of the previous month |
+| `obsidian-mirror.timer` | Every 30 minutes | One-way copy of `~/ai/notes` into the AI-Vault's `95-Mirror` |
 
-All six timers use `Persistent=true`: a run missed because the machine was
+All seven timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
 
 ### bluefin-health: nightly health report
@@ -150,6 +158,39 @@ Preview without changing anything:
 ~/bin/clean-to-delete.sh --dry-run
 ```
 
+### AI-Vault: mirror, health check and note publishing
+
+The Obsidian AI-Vault lives in the Syncthing-shared folder, so the Bluefin
+laptop and the Mac Mini both have it: `~/Documents/syncshared/AI-Vault` on
+Bluefin, `~/syncshared/AI-Vault` on the Mac (moved there on 2026-11-29).
+Syncthing is the only tool that syncs it. Obsidian's per-device files are
+kept out of sync by a `.stignore` at the top of the shared folder, which must
+exist on each device because `.stignore` itself never syncs:
+
+```
+AI-Vault/.obsidian/workspace*.json
+AI-Vault/.trash
+(?d).DS_Store
+```
+
+- **obsidian-mirror** (every 30 minutes): copies `~/ai/notes` into the
+  vault's `95-Mirror/ai-notes` as read-only files. It never deletes: items
+  gone from the source move to `95-Mirror/_removed/YYYY-MM-DD/`. It stops
+  without changing anything if `~/ai/notes` looks empty. Optional skip list:
+  `~/ai/sysadmin/obsidian/mirror-excludes.txt`, one pattern per line. That
+  file is personal and is not kept in this repo.
+  Log: `journalctl --user -u obsidian-mirror`
+- **obsidian-vault-check.sh** (run by hand): read-only checks of the vault's
+  folders, Obsidian settings, the Syncthing ignore rules, that pCloud has no
+  sync pair for the vault, the mirror, sync-conflict copies and stray secrets.
+- **publish-notes.sh**: copies note files to `~/ai/notes`, the Syncthing
+  notes folder and the vault's `AI Sessions` folder. It finds the vault by
+  name in Obsidian's own vault list. `--archive` then moves each original into
+  a `published/` folder beside it; `--where` lists the three destinations.
+  The shell alias `pubmdnotes` runs it on every `.md` in `~/Downloads`.
+  `mac/scripts/publish-notes.sh` is the Mac Mini version: it reads the macOS
+  vault list and uses the Mac paths.
+
 ## Authentication
 
 Lid-aware fingerprint and YubiKey taps for `sudo` and polkit prompts, set up
@@ -200,15 +241,21 @@ while logged in), unless lingering is on (`loginctl enable-linger $USER`).
 install -Dm755 bluefin/scripts/health-check.sh    ~/ai/sysadmin/health/health-check.sh
 install -Dm755 bluefin/scripts/clean-to-delete.sh ~/bin/clean-to-delete.sh
 install -Dm755 bluefin/scripts/brief.sh           ~/ai/sysadmin/briefs/brief.sh
+install -Dm755 bluefin/scripts/obsidian-mirror.sh      ~/ai/sysadmin/obsidian/obsidian-mirror.sh
+install -Dm755 bluefin/scripts/obsidian-vault-check.sh ~/ai/sysadmin/obsidian/obsidian-vault-check.sh
+install -Dm755 bluefin/scripts/publish-notes.sh        ~/ai/sysadmin/publish-notes.sh
 
 # Units
 install -Dm644 -t ~/.config/systemd/user bluefin/systemd/*.service bluefin/systemd/*.timer
 install -Dm644 -t ~/.config/systemd/user/uresourced.service.d bluefin/systemd/uresourced.service.d/restart.conf
 systemctl --user daemon-reload
-systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer
+systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer
 
 # Check
-systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer
+systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer
+
+# Mac Mini (run on the Mac, from its clone of this repo)
+install -m755 mac/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh
 
 # System-level (needs sudo): turn off uupd's brew module. Back up the current file first.
 sudo cp -a /etc/uupd/config.json /etc/uupd/config.json.bak-$(date +%F)
@@ -223,11 +270,12 @@ files, then enable only that timer.
 ## Uninstall
 
 ```bash
-systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer
+systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer
 
 # Move the files to the holding folder instead of deleting them
 mkdir -p ~/ai/_to_delete
-mv ~/.config/systemd/user/{brew-update,bluefin-health,brew-upgrade,clean-to-delete}.{service,timer} ~/ai/_to_delete/
+mv ~/.config/systemd/user/{brew-update,bluefin-health,brew-upgrade,clean-to-delete,obsidian-mirror}.{service,timer} ~/ai/_to_delete/
+mv ~/ai/sysadmin/obsidian/obsidian-mirror.sh ~/ai/sysadmin/obsidian/obsidian-vault-check.sh ~/ai/sysadmin/publish-notes.sh ~/ai/_to_delete/
 mv ~/.config/systemd/user/brief@.service ~/.config/systemd/user/brief-{weekly,monthly}.timer ~/ai/_to_delete/
 mv ~/ai/sysadmin/health/health-check.sh ~/bin/clean-to-delete.sh ~/ai/sysadmin/briefs/brief.sh ~/ai/_to_delete/
 mv ~/.config/systemd/user/uresourced.service.d ~/ai/_to_delete/uresourced.service.d-$(date +%F)
@@ -272,7 +320,7 @@ and `claude --version` to confirm both tools work.
 Lint before proposing a script change:
 
 ```bash
-shellcheck -S warning bluefin/scripts/*.sh
+shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh
 ```
 
 Commit, sign and push from the host, not the container: the GPG key isn't
