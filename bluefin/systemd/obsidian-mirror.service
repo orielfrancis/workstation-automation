@@ -1,0 +1,9 @@
+[Unit]
+Description=Mirror ~/ai/notes into the Obsidian AI-Vault (one-way, read-only copies)
+Documentation=file://%h/ai/notes/obsidian-mirror-runbook.md
+
+[Service]
+Type=oneshot
+ExecStart=%h/ai/sysadmin/obsidian/obsidian-mirror.sh
+Nice=10
+IOSchedulingClass=idle

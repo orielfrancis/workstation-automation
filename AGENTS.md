@@ -19,9 +19,12 @@ These rules are mandatory.
 - The Claude call must keep write and network tools blocked (`--disallowedTools`).
 
 ## Scripts must pass ShellCheck
-- Run `shellcheck -S warning bluefin/scripts/*.sh` before proposing a change.
+- Run `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh` before proposing a change.
   No warnings or errors; `info` notes are fine when the code is intentional.
 - Bash scripts: `#!/usr/bin/env bash`; quote variables.
+- Exception: `mac/scripts/*.sh` use `#!/bin/bash`, the macOS system bash (3.2),
+  so they behave the same whether or not Homebrew bash is installed. Keep them
+  bash-3.2 compatible (no `mapfile`, no associative arrays).
 - Exception: `bluefin/scripts/lid-is-open.sh` is intentionally POSIX `sh`
   with `#!/bin/sh` and shell built-ins only, because PAM (`pam_exec`) runs it
   with a minimal environment. Don't convert it to bash.

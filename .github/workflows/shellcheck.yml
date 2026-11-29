@@ -21,4 +21,4 @@ jobs:
           push: never
           runCmd: |
             shellcheck --version
-            shellcheck -S warning bluefin/scripts/*.sh
+            shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh
