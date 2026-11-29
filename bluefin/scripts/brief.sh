@@ -18,7 +18,7 @@ OUT_DIR="$HOME/ai/notes/briefs"
 COPY_DIR="$HOME/Documents/syncshared/ai-notes/briefs"
 if [ "${2:-}" = "--out" ] && [ -n "${3:-}" ]; then OUT_DIR="$3"; COPY_DIR=""; fi
 NOTES="$HOME/ai/notes"
-VAULT_SESSIONS="$HOME/Documents/AI-Vault/40-Sessions"
+VAULT_SESSIONS="$HOME/Documents/syncshared/AI-Vault/40-Sessions"
 DEV="$HOME/dev"
 CLAUDE="$HOME/.local/bin/claude"
 WORK_DIR="$HOME/ai/sysadmin/briefs/work"   # temp files: local only, never in the synced notes folder
