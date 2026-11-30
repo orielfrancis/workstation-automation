@@ -1,0 +1,38 @@
+# Bluefin deploy manifest, read by shared/scripts/auto-deploy.sh (auto-deploy.timer, hourly).
+#   deploy = installed automatically once merged to main, then verified (previous kept as .prev)
+#   check  = compared only; a difference is reported as DRIFT and applied by hand (see README Install)
+# Format: ACTION MODE SOURCE DEST   (DEST may start with ~/)
+
+# Scripts: deployed automatically
+deploy 755 shared/scripts/auto-deploy.sh            ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+deploy 755 bluefin/scripts/health-check.sh          ~/ai/sysadmin/health/health-check.sh
+deploy 755 bluefin/scripts/brief.sh                 ~/ai/sysadmin/briefs/brief.sh
+deploy 755 bluefin/scripts/clean-to-delete.sh       ~/bin/clean-to-delete.sh
+deploy 755 bluefin/scripts/obsidian-mirror.sh       ~/ai/sysadmin/obsidian/obsidian-mirror.sh
+deploy 755 bluefin/scripts/obsidian-vault-check.sh  ~/ai/sysadmin/obsidian/obsidian-vault-check.sh
+deploy 755 bluefin/scripts/publish-notes.sh         ~/ai/sysadmin/publish-notes.sh
+deploy 755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
+
+# systemd user units: check only (a schedule change needs daemon-reload/enable, done by hand)
+check 644 bluefin/systemd/auto-deploy.service       ~/.config/systemd/user/auto-deploy.service
+check 644 bluefin/systemd/auto-deploy.timer         ~/.config/systemd/user/auto-deploy.timer
+check 644 bluefin/systemd/bluefin-health.service    ~/.config/systemd/user/bluefin-health.service
+check 644 bluefin/systemd/bluefin-health.timer      ~/.config/systemd/user/bluefin-health.timer
+check 644 bluefin/systemd/brew-update.service       ~/.config/systemd/user/brew-update.service
+check 644 bluefin/systemd/brew-update.timer         ~/.config/systemd/user/brew-update.timer
+check 644 bluefin/systemd/brew-upgrade.service      ~/.config/systemd/user/brew-upgrade.service
+check 644 bluefin/systemd/brew-upgrade.timer        ~/.config/systemd/user/brew-upgrade.timer
+check 644 bluefin/systemd/brief@.service            ~/.config/systemd/user/brief@.service
+check 644 bluefin/systemd/brief-weekly.timer        ~/.config/systemd/user/brief-weekly.timer
+check 644 bluefin/systemd/brief-monthly.timer       ~/.config/systemd/user/brief-monthly.timer
+check 644 bluefin/systemd/claude-desktop-autoupdate.service ~/.config/systemd/user/claude-desktop-autoupdate.service
+check 644 bluefin/systemd/claude-desktop-autoupdate.timer   ~/.config/systemd/user/claude-desktop-autoupdate.timer
+check 644 bluefin/systemd/clean-to-delete.service   ~/.config/systemd/user/clean-to-delete.service
+check 644 bluefin/systemd/clean-to-delete.timer     ~/.config/systemd/user/clean-to-delete.timer
+check 644 bluefin/systemd/obsidian-mirror.service   ~/.config/systemd/user/obsidian-mirror.service
+check 644 bluefin/systemd/obsidian-mirror.timer     ~/.config/systemd/user/obsidian-mirror.timer
+check 644 bluefin/systemd/uresourced.service.d/restart.conf ~/.config/systemd/user/uresourced.service.d/restart.conf
+
+# System-level (needs sudo): check only
+check 755 bluefin/scripts/lid-is-open.sh            /usr/local/bin/lid-is-open
+check 644 bluefin/uupd/config.json                  /etc/uupd/config.json

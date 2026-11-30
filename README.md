@@ -12,29 +12,42 @@ applied by hand with sudo: `bluefin/auth/` (PAM) and `bluefin/uupd/config.json`.
 ├── Dockerfile                dev container image (authoring and linting only)
 └── devcontainer.json         VS Code Dev Containers settings
 bluefin/
+├── deploy/
+│   └── manifest.txt          what auto-deploy installs (deploy) or only compares (check) on Bluefin
 ├── auth/
 │   └── README.md             lid-aware fingerprint + YubiKey sudo (manual, system-level)
 ├── scripts/
 │   ├── health-check.sh       nightly read-only health report
 │   ├── brief.sh              weekly / monthly short briefs (health, fixes, changes)
+│   ├── claude-desktop-appimage.sh  install, update and auto-update the Claude Desktop AppImage
 │   ├── clean-to-delete.sh    reminder + cleanup for ~/ai/_to_delete
 │   ├── lid-is-open.sh        PAM lid check (installed to /usr/local/bin/lid-is-open)
 │   ├── obsidian-mirror.sh    one-way copy of ~/ai/notes into the AI-Vault (95-Mirror)
 │   ├── obsidian-vault-check.sh  read-only AI-Vault health check
 │   └── publish-notes.sh      copy notes to ~/ai/notes, Syncthing notes and the vault (pubmdnotes)
 ├── systemd/
+│   ├── auto-deploy.service    / .timer
 │   ├── bluefin-health.service / .timer
 │   ├── brew-update.service    / .timer
 │   ├── brew-upgrade.service   / .timer
 │   ├── brief@.service + brief-weekly.timer / brief-monthly.timer
+│   ├── claude-desktop-autoupdate.service / .timer
 │   ├── clean-to-delete.service / .timer
 │   ├── obsidian-mirror.service / .timer
 │   └── uresourced.service.d/restart.conf   drop-in: restart Fedora's uresourced user service after a crash
 └── uupd/
     └── config.json           turns off uupd's brew module (installed to /etc/uupd/config.json; system-level, needs sudo)
 mac/
+├── deploy/
+│   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
+├── launchd/
+│   └── com.oriel.workstation-automation-deploy.plist   hourly auto-deploy on the Mac
 └── scripts/
+    ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
+shared/
+└── scripts/
+    └── auto-deploy.sh        pull main, deploy merged scripts, verify, report drift (both machines)
 ```
 
 ## Automations
@@ -48,8 +61,12 @@ mac/
 | `brief-weekly.timer` | Sundays 18:00 | Short brief of the previous Sunday–Saturday |
 | `brief-monthly.timer` | 1st of month 09:00 | Short brief of the previous month |
 | `obsidian-mirror.timer` | Every 30 minutes | One-way copy of `~/ai/notes` into the AI-Vault's `95-Mirror` |
+| `auto-deploy.timer` | Hourly | Pull `main`, install merged scripts, verify them, report drift |
+| `claude-desktop-autoupdate.timer` | Daily 04:20 | Install a new Claude Desktop release when it is safe, with auto-rollback |
 
-All seven timers use `Persistent=true`: a run missed because the machine was
+On the Mac Mini, launchd agent `com.oriel.workstation-automation-deploy` runs auto-deploy hourly.
+
+All nine timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
 
 ### bluefin-health: nightly health report
@@ -191,6 +208,51 @@ AI-Vault/.trash
   `mac/scripts/publish-notes.sh` is the Mac Mini version: it reads the macOS
   vault list and uses the Mac paths.
 
+### Automation pack: auto-deploy, drift check, "Needs you", Claude Desktop auto-update
+
+The aim: a person acts only where it is needed for safety or security, and
+logs, notices and reports say what happened.
+
+- **auto-deploy (GitOps).** Merging a PR into `main` is the deploy step.
+  Hourly, `shared/scripts/auto-deploy.sh` pulls a dedicated pull-only clone
+  (Bluefin: `~/.local/share/auto-deploy/workstation-automation`; Mac:
+  `~/dev/workstation-automation`), and only if that clone is on `main`, clean
+  and equal to `origin/main`, installs each `deploy` file from the manifest that
+  differs, then compares it again. The previous copy is kept as `<file>.prev`.
+  `check` files (systemd units, the launchd plist, anything needing sudo) are
+  only compared: a difference is **DRIFT**, applied by hand with the Install
+  lines below. Log: `~/ai/notes/health/auto-deploy-<host>.log`; status:
+  `auto-deploy-<host>.status` (both synced, so each machine's health report
+  can read the other's). Notices: on a deploy, on an error, when drift first
+  appears, and on the second pull failure in a row. Try it safely with
+  `auto-deploy.sh REPO MANIFEST --dry-run`.
+- **Drift and status in the health report.** `health-check.sh` adds read-only
+  sections for both machines' auto-deploy status, the ai-config pulls, Claude
+  Desktop auto-update and open PRs.
+- **"Needs you".** The health report ends with a fixed (not AI-written)
+  `## Needs you (N)` list: drift, failing or stalled jobs (no run for over 3
+  hours), Claude Desktop failures or rollbacks, PRs waiting for review and
+  failed user services. A notice is sent when N > 0. The weekly and monthly
+  briefs repeat the newest list and mention deploys, updates and rollbacks.
+- **Claude Desktop auto-update.** Daily at 04:20,
+  `claude-desktop-appimage.sh auto-update` installs a newer release only if
+  it is at least 3 days old, GitHub publishes its SHA-256 (the download must
+  match), and the app is closed or you are away (screen locked or 15 minutes
+  without input). It backs up `~/.claude`, keeps the old AppImage as
+  `.previous`, and checks the new one: version, no new `[FAIL]` lines in
+  `--doctor` compared with before, and that it restarts and keeps running.
+  If any check fails it **rolls back on its own**. Every run logs one line to
+  `~/ai/notes/health/claude-desktop-autoupdate-<host>.log`; each update,
+  rollback or failure sends a notice. It replaces the older notify-only
+  `claude-desktop-update-check.timer` (`notify-on` still recreates that if
+  auto-update is turned off).
+- **LLM Wiki move (Mac, one-time).** `mac/scripts/llm-wiki-move.sh`
+  `check | move | undo`, run in Terminal on the Mac (SSH cannot read
+  `~/Documents`). It moves the wiki to `~/obsidian/llm-wiki`, leaves a link at
+  the old path, and points Obsidian at the new one. If iCloud
+  "Desktop & Documents Folders" is on, `move` needs `--leave-icloud`, because
+  the wiki leaves iCloud.
+
 ## Authentication
 
 Lid-aware fingerprint and YubiKey taps for `sudo` and polkit prompts, set up
@@ -244,15 +306,22 @@ install -Dm755 bluefin/scripts/brief.sh           ~/ai/sysadmin/briefs/brief.sh
 install -Dm755 bluefin/scripts/obsidian-mirror.sh      ~/ai/sysadmin/obsidian/obsidian-mirror.sh
 install -Dm755 bluefin/scripts/obsidian-vault-check.sh ~/ai/sysadmin/obsidian/obsidian-vault-check.sh
 install -Dm755 bluefin/scripts/publish-notes.sh        ~/ai/sysadmin/publish-notes.sh
+install -Dm755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
+install -Dm755 shared/scripts/auto-deploy.sh           ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+# auto-deploy's own pull-only clone (public repo, no login), so ~/dev branches never affect deploys
+git clone https://github.com/orielfrancis/workstation-automation.git ~/.local/share/auto-deploy/workstation-automation
 
 # Units
 install -Dm644 -t ~/.config/systemd/user bluefin/systemd/*.service bluefin/systemd/*.timer
 install -Dm644 -t ~/.config/systemd/user/uresourced.service.d bluefin/systemd/uresourced.service.d/restart.conf
 systemctl --user daemon-reload
-systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer
+systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer
+# The older notify-only Claude Desktop check is replaced by claude-desktop-autoupdate.timer:
+systemctl --user disable --now claude-desktop-update-check.timer
 
 # Check
-systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer
+systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer
+~/ai/sysadmin/auto-deploy/auto-deploy.sh ~/.local/share/auto-deploy/workstation-automation bluefin/deploy/manifest.txt --dry-run
 
 # Mac Mini (run on the Mac, from its clone of this repo)
 # First time only: clone it. The repo is public, so no GitHub login is needed,
@@ -264,6 +333,12 @@ cd ~/dev/workstation-automation
 install -m755 mac/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh
 # Check: the deployed copy matches the repo (prints "same")
 cmp -s mac/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh && echo same
+# Hourly auto-deploy on the Mac (after this, merged Mac scripts deploy themselves)
+install -m755 -d ~/ai/sysadmin/auto-deploy
+install -m755 shared/scripts/auto-deploy.sh ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+install -m644 mac/launchd/com.oriel.workstation-automation-deploy.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.workstation-automation-deploy.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.workstation-automation-deploy, then move the plist to ~/ai/_to_delete/
 
 # System-level (needs sudo): turn off uupd's brew module. Back up the current file first.
 sudo cp -a /etc/uupd/config.json /etc/uupd/config.json.bak-$(date +%F)
@@ -278,7 +353,7 @@ files, then enable only that timer.
 ## Uninstall
 
 ```bash
-systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer
+systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer
 
 # Move the files to the holding folder instead of deleting them
 mkdir -p ~/ai/_to_delete
@@ -287,6 +362,8 @@ mv ~/ai/sysadmin/obsidian/obsidian-mirror.sh ~/ai/sysadmin/obsidian/obsidian-vau
 mv ~/.config/systemd/user/brief@.service ~/.config/systemd/user/brief-{weekly,monthly}.timer ~/ai/_to_delete/
 mv ~/ai/sysadmin/health/health-check.sh ~/bin/clean-to-delete.sh ~/ai/sysadmin/briefs/brief.sh ~/ai/_to_delete/
 mv ~/.config/systemd/user/uresourced.service.d ~/ai/_to_delete/uresourced.service.d-$(date +%F)
+mv ~/.config/systemd/user/{auto-deploy,claude-desktop-autoupdate}.{service,timer} ~/ai/_to_delete/
+mv ~/ai/sysadmin/auto-deploy ~/ai/sysadmin/claude-desktop ~/ai/_to_delete/
 systemctl --user daemon-reload
 ```
 
@@ -328,7 +405,7 @@ and `claude --version` to confirm both tools work.
 Lint before proposing a script change:
 
 ```bash
-shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh
+shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh shared/scripts/*.sh
 ```
 
 Commit, sign and push from the host, not the container: the GPG key isn't

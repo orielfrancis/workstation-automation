@@ -1,0 +1,8 @@
+# Mac Mini deploy manifest, read by shared/scripts/auto-deploy.sh
+# (launchd com.oriel.workstation-automation-deploy, hourly). Same format as bluefin/deploy/manifest.txt.
+
+deploy 755 shared/scripts/auto-deploy.sh   ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+deploy 755 mac/scripts/publish-notes.sh    ~/ai/sysadmin/publish-notes.sh
+
+# launchd agent: check only (loading a changed agent is done by hand)
+check 644 mac/launchd/com.oriel.workstation-automation-deploy.plist ~/Library/LaunchAgents/com.oriel.workstation-automation-deploy.plist

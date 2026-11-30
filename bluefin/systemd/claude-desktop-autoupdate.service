@@ -1,0 +1,9 @@
+[Unit]
+Description=Install a new Claude Desktop AppImage when safe (3-day delay, checksum, idle check, auto-rollback)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30min
+ExecStart=/bin/bash %h/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh auto-update

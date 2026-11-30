@@ -19,10 +19,11 @@ These rules are mandatory.
 - The Claude call must keep write and network tools blocked (`--disallowedTools`).
 
 ## Scripts must pass ShellCheck
-- Run `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh` before proposing a change.
+- Run `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh shared/scripts/*.sh` before proposing a change.
   No warnings or errors; `info` notes are fine when the code is intentional.
 - Bash scripts: `#!/usr/bin/env bash`; quote variables.
-- Exception: `mac/scripts/*.sh` use `#!/bin/bash`, the macOS system bash (3.2),
+- Exception: `mac/scripts/*.sh` and `shared/scripts/*.sh` (run on both machines)
+  use `#!/bin/bash`, the macOS system bash (3.2),
   so they behave the same whether or not Homebrew bash is installed. Keep them
   bash-3.2 compatible (no `mapfile`, no associative arrays).
 - Exception: `bluefin/scripts/lid-is-open.sh` is intentionally POSIX `sh`
@@ -51,6 +52,13 @@ These rules are mandatory.
   private keys, recovery codes).
 - Check the diff for personal details before every commit.
 
+## Deploys go through auto-deploy
+- Merging to `main` deploys every `deploy` line of `bluefin/deploy/manifest.txt`
+  and `mac/deploy/manifest.txt` within the hour. Treat a merge as a deploy.
+- A new script that should run somewhere goes into the right manifest. Units,
+  launchd plists and sudo-level files are `check` lines: never `deploy`.
+- Keep README.md "Install" in step with the manifests.
+
 ## Never delete files
 - Don't use `rm`. Move files to `~/ai/_to_delete/` instead; `clean-to-delete`
   removes them after 21 days, with a reminder at day 14.
@@ -69,7 +77,7 @@ These rules are mandatory.
 - `.devcontainer/` is for authoring and linting only. Never run the
   automation scripts, `systemctl`, `brew` or `flatpak` inside the container;
   they target the Bluefin host.
-- Lint with `shellcheck -S warning bluefin/scripts/*.sh` before proposing a
+- Lint with `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh shared/scripts/*.sh` before proposing a
   script change.
 - Commit, sign and push only on the host. The GPG key is not in the container.
 - Never add host mounts of `~/.ssh`, `~/.gnupg` or any credentials to

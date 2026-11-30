@@ -1,0 +1,10 @@
+[Unit]
+Description=Deploy merged workstation-automation scripts from GitHub main, then verify them
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=10min
+# A dedicated pull-only clone, so branches and edits in ~/dev never affect what is deployed.
+ExecStart=/bin/bash %h/ai/sysadmin/auto-deploy/auto-deploy.sh %h/.local/share/auto-deploy/workstation-automation bluefin/deploy/manifest.txt
