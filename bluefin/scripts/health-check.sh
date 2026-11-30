@@ -16,6 +16,8 @@ OUT="$OUT_DIR/bluefin-$DATE.md"
 TMP="$RAW_DIR/summary.tmp"   # overwritten each run; nothing is deleted
 CLAUDE="$HOME/.local/bin/claude"
 BREW="/home/linuxbrew/.linuxbrew/bin/brew"
+GH="/home/linuxbrew/.linuxbrew/bin/gh"
+CD_STATUS="$HOME/.local/share/claude-desktop-install/update-status.txt"
 mkdir -p "$RAW_DIR" "$OUT_DIR"
 
 section() { printf '\n===== %s =====\n' "$1"; }
@@ -50,6 +52,16 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   run "pCloud autostart entries"        bash -c 'ls -1 ~/.config/autostart 2>/dev/null | grep -i "[c]loud" || echo "none"'
   run "Top 10 processes by memory"      bash -c 'ps -eo pid,comm,%mem,%cpu --sort=-%mem | head -n 11'
   run "Claude Code version"             "$CLAUDE" --version
+  # --- Automation status (files written by the automations themselves; ~/ai/notes is synced, so the Mac's are here too) ---
+  # shellcheck disable=SC2016  # $f is expanded by the inner bash -c.
+  run "Auto-deploy and drift, both machines (status files)" bash -c 'for f in "$HOME"/ai/notes/health/auto-deploy-*.status; do [ -e "$f" ] || { echo "no status files yet"; break; }; echo "--- $(basename "$f")"; cat "$f"; done'
+  # shellcheck disable=SC2016
+  run "Auto-deploy, last 3 runs per machine" bash -c 'for f in "$HOME"/ai/notes/health/auto-deploy-*.log; do [ -e "$f" ] || { echo "no logs yet"; break; }; echo "--- $(basename "$f")"; tail -n 3 "$f"; done'
+  # shellcheck disable=SC2016
+  run "ai-config pull, last run per machine" bash -c 'for f in "$HOME"/ai/notes/health/ai-config-pull-*.log; do [ -e "$f" ] || { echo "no logs"; break; }; echo "$(basename "$f"): $(tail -n 1 "$f")"; done'
+  # shellcheck disable=SC2016
+  run "Claude Desktop auto-update" bash -c 'cat "$1" 2>/dev/null || echo "no status file"; echo "last runs:"; tail -n 3 "$HOME"/ai/notes/health/claude-desktop-autoupdate-*.log 2>/dev/null || echo "no log yet"' _ "$CD_STATUS"
+  run "Open pull requests waiting for review (GitHub)" "$GH" api graphql -f query='{viewer{pullRequests(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:ASC}){nodes{url title createdAt}}}}' --jq '.data.viewer.pullRequests.nodes[] | "PR: \(.url) | \(.title) | opened \(.createdAt[0:10])"'
 } > "$RAW" 2>&1
 
 # ---------- 2. Find previous report for comparison ----------
@@ -81,6 +93,8 @@ Bluetooth SCO or hands-free messages mean a headset was in call/voice mode; list
 Bluefin auto-updates nightly via uupd at about 4:00-4:15 AM, before this report; a staged rpm-ostree deployment just means reboot when convenient (Info, not Attention). \
 1Password is a Homebrew cask upgraded only by hand: flag Attention if it shows 'Not installed' or 'program: MISSING', and if an update is waiting list it as Attention with the command 'brew upgrade --cask 1password-gui-linux' (needs one sudo/YubiKey tap). \
 Journal errors are given as grouped counts across the full 24 hours (digits replaced by N): summarize them by count and source, and call out anything new compared with the previous report. \
+Automation sections (auto-deploy and drift, ai-config pull, Claude Desktop auto-update, open pull requests): give each one table row with its result; \
+a separate 'Needs you' section is appended to the report by the script, so do not repeat those items as action items. \
 Do not invent data. If a section errored or is missing, say so. Output only the report."
 if [ -n "$PREV" ]; then
   PROMPT="$PROMPT A previous report follows the raw data; add a short 'Changes since last report' section."
@@ -136,6 +150,54 @@ if [ -n "$OP_MSG" ]; then
     echo "Details: ~/ai/notes/fedora-atomic-auth-1password-runbook.md (A8, A9)."
   } >> "$OUT"
   command -v notify-send >/dev/null && notify-send -a "Health check" "1Password needs attention" "$OP_MSG" 2>/dev/null || true
+fi
+
+# ---------- 3c. Needs you: fixed text built from the automations' own files (not left to the AI) ----------
+# Lists only things that need the owner. Reads files and the sections run() already collected; runs no new commands.
+NEEDS=""
+need() { NEEDS="$NEEDS- $1"$'\n'; }
+age_hours() {  # age in hours of a log line's leading ISO timestamp; 9999 if unreadable
+  local t; t=$(date -d "$1" +%s 2>/dev/null) || { echo 9999; return; }
+  echo $(( ($(date +%s) - t) / 3600 ))
+}
+for f in "$OUT_DIR"/auto-deploy-*.status; do
+  [ -e "$f" ] || continue
+  host=$(basename "$f" .status); host=${host#auto-deploy-}
+  while read -r line; do
+    need "**Manual step on $host:** \`${line#DRIFT    }\`. Apply it with the README Install lines."
+  done < <(grep '^DRIFT' "$f")
+  grep -q '^result: \(FAIL\|ERROR\)' "$f" && need "**Auto-deploy problem on $host:** $(grep -m1 '^result:' "$f" | cut -c9-200). See \`$f\`."
+done
+for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log; do
+  [ -e "$f" ] || continue
+  last=$(tail -n 1 "$f"); h=$(age_hours "${last%% *}")
+  case "$last" in *" FAIL "*) need "**Failing:** $(basename "$f" .log): ${last#* }" ;; esac
+  [ "$h" -gt 3 ] && need "**Not running:** $(basename "$f" .log) last ran ${h}h ago (expected hourly). Is the machine off, or the job stopped?"
+done
+for f in "$OUT_DIR"/claude-desktop-autoupdate-*.log; do
+  [ -e "$f" ] || continue
+  last=$(tail -n 1 "$f")
+  case "$last" in *" FAIL "*|*" ROLLBACK "*) need "**Claude Desktop:** ${last#* } (runbook section 5)" ;; esac
+done
+while read -r line; do
+  need "**Review and merge:** ${line#PR: }"
+done < <(sed -n '/^===== Open pull requests/,/^===== /p' "$RAW" | grep '^PR: ')
+while read -r line; do
+  need "**Failed user service:** \`$line\`. Check with \`systemctl --user status $line\`."
+done < <(sed -n '/^===== Failed user units/,/^===== /p' "$RAW" | grep ' failed ' | grep -oE '[A-Za-z0-9@._-]+\.(service|timer|socket|mount)' | sort -u)
+if [ -n "$NEEDS" ]; then
+  COUNT=$(printf '%s' "$NEEDS" | grep -c '^- ')
+  {
+    echo
+    echo "## Needs you ($COUNT)"
+    echo
+    echo "Everything else ran on its own. Only these need a person:"
+    echo
+    printf '%s' "$NEEDS"
+  } >> "$OUT"
+  command -v notify-send >/dev/null && notify-send -a "Health check" "$COUNT item(s) need you" "See today's health report: $OUT" 2>/dev/null || true
+else
+  { echo; echo "## Needs you (0)"; echo; echo "Nothing needs you: all automations ran and verified on their own."; } >> "$OUT"
 fi
 
 # ---------- 4. Desktop notification (harmless if no session) ----------

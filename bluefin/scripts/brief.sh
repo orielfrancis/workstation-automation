@@ -71,6 +71,14 @@ in_window() {  # file modified inside the window?
     sed -n '/^## Changes since last report/,/^## /p' "$f" | grep -E '^\s*[-*]' | cut -c1-220 | head -n 8
   done
 
+  echo; echo "===== AUTOMATIONS: deploys, updates, rollbacks and failures (routine 'OK unchanged' lines left out) ====="
+  for f in "$NOTES"/health/auto-deploy-*.log "$NOTES"/health/claude-desktop-autoupdate-*.log "$NOTES"/health/ai-config-pull-*.log; do
+    [ -e "$f" ] || continue
+    lines=$(awk -v s="$START" -v e="$END" 'substr($1,1,10) >= s && substr($1,1,10) <= e' "$f" \
+            | grep -E ' (OK deployed|OK updated|ROLLBACK|FAIL|ERROR) ' | cut -c1-220 | tail -n 15)
+    [ -n "$lines" ] && { echo "--- $(basename "$f" .log)"; echo "$lines"; }
+  done
+
   echo; echo "===== SESSION NOTES / RUNBOOKS created or changed (title + headings) ====="
   for f in "$NOTES"/*.md "$VAULT_SESSIONS"/*.md; do
     [ -e "$f" ] || continue
@@ -101,7 +109,8 @@ in_window() {  # file modified inside the window?
 
 # ---------- 2. Summarize with Claude Code (no tools allowed) ----------
 PROMPT="You write SHORT $MODE briefs for the owner, an experienced sysadmin, who will glance back months later to remember what happened on the machines (Bluefin DX laptop, Mac Mini) and in the AI setup. \
-The input is collected facts for $START to $END: health-report status lines and changes, titles and headings of session notes and runbooks created or changed, and git commit subjects. \
+The input is collected facts for $START to $END: health-report status lines and changes, automation events (auto-deploys, Claude Desktop updates and rollbacks, failures), titles and headings of session notes and runbooks created or changed, and git commit subjects. \
+Mention automatic deploys, updates and rollbacks under 'Changes and setup' and automation failures under 'Fixes and troubleshooting'. \
 Output Markdown only, in this exact shape: \
 Line 1: '$TITLE'. Blank line. \
 '**Health:**' followed by ONE sentence: how many days were OK vs Attention for each machine, and the main recurring theme. \
@@ -122,6 +131,12 @@ if [ $RC -eq 0 ] && [ -s "$TMP" ]; then
   cp -f "$TMP" "$OUT"
 else
   { echo "$TITLE"; echo; echo "The AI summary failed (exit code $RC). Collected facts below."; echo; echo '```'; cat "$TMP" "$TMP.in" 2>/dev/null; echo '```'; } > "$OUT"
+fi
+# Fixed text: what needs the owner right now, copied from the newest health report (not left to the AI).
+LATEST_HEALTH=""
+for f in "$NOTES"/health/bluefin-*.md; do [ -e "$f" ] && LATEST_HEALTH="$f"; done
+if [ -n "$LATEST_HEALTH" ] && grep -q '^## Needs you' "$LATEST_HEALTH"; then
+  { echo; sed -n '/^## Needs you/,/^## /p' "$LATEST_HEALTH" | sed '/^## [^N]/d'; echo "_From $(basename "$LATEST_HEALTH")._"; } >> "$OUT"
 fi
 [ -n "$COPY_DIR" ] && { mkdir -p "$COPY_DIR"; cp -f "$OUT" "$COPY_DIR/"; }
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Claude Desktop auto-update check (installs only when safe)
+
+[Timer]
+OnCalendar=*-*-* 04:20
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
