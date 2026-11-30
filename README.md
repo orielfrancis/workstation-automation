@@ -255,7 +255,15 @@ systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrad
 systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer
 
 # Mac Mini (run on the Mac, from its clone of this repo)
+# First time only: clone it. The repo is public, so no GitHub login is needed,
+# and this also works from the XPS over `ssh mac '...'`.
+git clone https://github.com/orielfrancis/workstation-automation.git ~/dev/workstation-automation
+# Every deploy: update the clone first (pull only; edits are made on the XPS through PRs).
+git -C ~/dev/workstation-automation pull --ff-only
+cd ~/dev/workstation-automation
 install -m755 mac/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh
+# Check: the deployed copy matches the repo (prints "same")
+cmp -s mac/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh && echo same
 
 # System-level (needs sudo): turn off uupd's brew module. Back up the current file first.
 sudo cp -a /etc/uupd/config.json /etc/uupd/config.json.bak-$(date +%F)
