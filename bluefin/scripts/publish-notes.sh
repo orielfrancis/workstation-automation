@@ -57,6 +57,7 @@ fi
 DEST3="$VAULT/$SUBFOLDER"
 
 ARCHIVE=0
+moved=0
 if [ "${1:-}" = "--archive" ]; then ARCHIVE=1; shift; fi
 
 case "${1:-}" in
@@ -77,21 +78,32 @@ done
 mkdir -p "$DEST1" "$DEST2" "$DEST3"
 for f in "$@"; do
   name="$(basename "$f")"
+  in_dest=0
   for d in "$DEST1" "$DEST2" "$DEST3"; do
+    # -ef = "same file": the note already lives here, so copying it onto itself would fail.
+    if [ "$f" -ef "$d/$name" ]; then
+      echo "already in place  $name  in  $d/"
+      in_dest=1
+      continue
+    fi
     cp -f "$f" "$d/$name"
     echo "copied  $name  ->  $d/"
   done
-  if [ "$ARCHIVE" -eq 1 ]; then
+  if [ "$ARCHIVE" -eq 1 ] && [ "$in_dest" -eq 1 ]; then
+    # Never move a note out of a notes folder.
+    echo "kept    $name  (it already lives in a notes folder, so it was not archived)"
+  elif [ "$ARCHIVE" -eq 1 ]; then
     arch="$(dirname "$f")/published"
     mkdir -p "$arch"
     # --backup=numbered: if an older file with the same name is already there,
     # keep it as name.md.~1~ instead of overwriting it.
     mv --backup=numbered -f "$f" "$arch/$name"
     echo "moved   $name  ->  $arch/"
+    moved=$((moved + 1))
   fi
 done
 if [ "$ARCHIVE" -eq 1 ]; then
-  echo "Done: ${#} file(s) published to 3 places and moved to the published folder."
+  echo "Done: ${#} file(s) published to 3 places; $moved moved to the published folder."
 else
   echo "Done: ${#} file(s) published to 3 places."
 fi

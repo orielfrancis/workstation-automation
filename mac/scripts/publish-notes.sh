@@ -112,22 +112,34 @@ for d in "${DESTS[@]}"; do
 done
 
 count=0
+moved=0
 for f in "$@"; do
   name=$(basename "$f")
+  in_dest=0
   for d in "${DESTS[@]}"; do
+    # -ef = "same file": the note already lives here, so copying it onto itself would fail.
+    if [ "$f" -ef "$d/$name" ]; then
+      echo "already in place  $name  in  $d/"
+      in_dest=1
+      continue
+    fi
     cp -p "$f" "$d/$name" || { echo "Copy failed: $f -> $d (stopping; $name was left where it is)"; exit 1; }
   done
   echo "published $name  (${#DESTS[@]} places)"
-  if [ "$ARCHIVE" -eq 1 ]; then
+  if [ "$ARCHIVE" -eq 1 ] && [ "$in_dest" -eq 1 ]; then
+    # Never move a note out of a notes folder.
+    echo "kept      $name  (it already lives in a notes folder, so it was not archived)"
+  elif [ "$ARCHIVE" -eq 1 ]; then
     arch="$(cd "$(dirname "$f")" && pwd)/published"
     safe_move "$f" "$arch" || { echo "Move failed: $f -> $arch"; exit 1; }
     echo "moved     $name  ->  $arch/"
+    moved=$((moved + 1))
   fi
   count=$((count + 1))
 done
 
 if [ "$ARCHIVE" -eq 1 ]; then
-  echo "Done: $count file(s) published to ${#DESTS[@]} places and moved to the published folder."
+  echo "Done: $count file(s) published to ${#DESTS[@]} places; $moved moved to the published folder."
 else
   echo "Done: $count file(s) published to ${#DESTS[@]} places."
 fi
