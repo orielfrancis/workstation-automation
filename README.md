@@ -41,8 +41,10 @@ mac/
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
 ├── launchd/
+│   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
 │   └── com.oriel.workstation-automation-deploy.plist   hourly auto-deploy on the Mac
 └── scripts/
+    ├── llm-wiki-backup.sh    hourly: commit the LLM Wiki and push it to its private GitHub repo
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
 shared/
@@ -64,7 +66,8 @@ shared/
 | `auto-deploy.timer` | Hourly | Pull `main`, install merged scripts, verify them, report drift |
 | `claude-desktop-autoupdate.timer` | Daily 04:20 | Install a new Claude Desktop release when it is safe, with auto-rollback |
 
-On the Mac Mini, launchd agent `com.oriel.workstation-automation-deploy` runs auto-deploy hourly.
+On the Mac Mini, launchd agents run auto-deploy (`com.oriel.workstation-automation-deploy`) and
+the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) hourly.
 
 All nine timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
@@ -251,7 +254,18 @@ logs, notices and reports say what happened.
   `~/Documents`). It moves the wiki to `~/obsidian/llm-wiki`, leaves a link at
   the old path, and points Obsidian at the new one. If iCloud
   "Desktop & Documents Folders" is on, `move` needs `--leave-icloud`, because
-  the wiki leaves iCloud.
+  the wiki leaves iCloud. It also refuses while any wiki file is an iCloud-only
+  placeholder (download them first with `brctl download`).
+- **LLM Wiki git backup (Mac, hourly).** `mac/scripts/llm-wiki-backup.sh`
+  replaces the iCloud copy with history and an off-site copy: it commits every
+  change in `~/obsidian/llm-wiki` and pushes to a private GitHub repo. Before
+  committing it scans the new lines for things that look like credentials (GitHub,
+  Anthropic, OpenAI, AWS, Slack tokens, private keys); a match blocks the commit
+  and sends a notice. It runs as a launchd agent because the repo is private and
+  the GitHub login is in the keychain, which SSH sessions cannot reach.
+  One-time setup: `llm-wiki-backup.sh --init <repo URL>`. Log:
+  `~/ai/notes/health/llm-wiki-backup-<host>.log`; failures and stalls appear
+  under "Needs you".
 
 ## Authentication
 
@@ -339,6 +353,11 @@ install -m755 shared/scripts/auto-deploy.sh ~/ai/sysadmin/auto-deploy/auto-deplo
 install -m644 mac/launchd/com.oriel.workstation-automation-deploy.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.workstation-automation-deploy.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.workstation-automation-deploy, then move the plist to ~/ai/_to_delete/
+# LLM Wiki git backup (after llm-wiki-move.sh move and a private GitHub repo exist)
+~/ai/sysadmin/llm-wiki/llm-wiki-backup.sh --init https://github.com/OWNER/llm-wiki.git
+install -m644 mac/launchd/com.oriel.llm-wiki-backup.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.llm-wiki-backup.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.llm-wiki-backup (the wiki's .git folder can stay; it is harmless)
 
 # System-level (needs sudo): turn off uupd's brew module. Back up the current file first.
 sudo cp -a /etc/uupd/config.json /etc/uupd/config.json.bak-$(date +%F)

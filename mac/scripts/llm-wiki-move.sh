@@ -36,6 +36,9 @@ log()  { mkdir -p "$(dirname "$LOG")"; printf '%s %s\n' "$(date +%Y-%m-%dT%H:%M:
 obsidian_running() { pgrep -x Obsidian >/dev/null 2>&1; }
 icloud_documents_on() { [ "$(defaults read com.apple.finder FXICloudDriveDocuments 2>/dev/null)" = "1" ]; }
 count_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
+# iCloud can "optimize storage": a file then exists only in iCloud and the Mac keeps a
+# placeholder (flag "dataless"). Moving a placeholder out of iCloud could lose the file.
+count_dataless() { find "$1" -flags +dataless 2>/dev/null | wc -l | tr -d ' '; }
 
 report() {
   say "LLM Wiki move: read-only check"
@@ -56,6 +59,13 @@ report() {
       ok "Same disk: the move is an instant rename, nothing is copied"
     else
       warn "Different disks: move would copy; the script refuses this case"
+    fi
+    dl=$(count_dataless "$OLD")
+    if [ "$dl" = "0" ]; then
+      ok "All files are on this Mac (no iCloud-only placeholders)"
+    else
+      warn "$dl files exist only in iCloud. Download them first: brctl download \"$OLD\""
+      warn "(or right-click the folder in Finder > Download Now), then run check again."
     fi
     if [ -d "$OLD/.git" ]; then
       info "The wiki is a git repo: $(git -C "$OLD" remote -v 2>/dev/null | head -n 1 || echo 'no remote')"
@@ -108,6 +118,8 @@ cmd_move() {
   if icloud_documents_on && [ "${1:-}" != "--leave-icloud" ]; then
     die "iCloud syncs ~/Documents, so the wiki would leave iCloud. If that is OK, run: move --leave-icloud"
   fi
+  dl=$(count_dataless "$OLD")
+  [ "$dl" = "0" ] || die "$dl files exist only in iCloud. Run: brctl download \"$OLD\" and wait, then try again."
   mkdir -p "$HOME/obsidian"
   [ "$(stat -f %d "$OLD")" = "$(stat -f %d "$HOME/obsidian")" ] || die "The new folder is on a different disk; this script only renames."
 
@@ -133,6 +145,7 @@ cmd_move() {
     say "Done. Open Obsidian: the wiki should open as before. If it asks, choose"
     say "'Open folder as vault' and pick $NEW."
     say "Undo: bash ~/dev/workstation-automation/mac/scripts/llm-wiki-move.sh undo"
+    say "Next: the wiki's hourly git backup (llm-wiki-backup.sh --init) is set up by Claude over SSH."
   else
     log "WARN moved but verification differs: before $before files, after $after"
     die "Moved, but verification differs (before $before files, after $after). Run undo, then send me the output."

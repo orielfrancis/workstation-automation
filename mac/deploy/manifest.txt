@@ -6,3 +6,7 @@ deploy 755 mac/scripts/publish-notes.sh    ~/ai/sysadmin/publish-notes.sh
 
 # launchd agent: check only (loading a changed agent is done by hand)
 check 644 mac/launchd/com.oriel.workstation-automation-deploy.plist ~/Library/LaunchAgents/com.oriel.workstation-automation-deploy.plist
+
+# LLM Wiki hourly git backup (script deployed; its launchd agent is check only)
+deploy 755 mac/scripts/llm-wiki-backup.sh  ~/ai/sysadmin/llm-wiki/llm-wiki-backup.sh
+check 644 mac/launchd/com.oriel.llm-wiki-backup.plist ~/Library/LaunchAgents/com.oriel.llm-wiki-backup.plist
