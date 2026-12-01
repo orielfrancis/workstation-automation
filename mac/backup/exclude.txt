@@ -1,0 +1,37 @@
+# Left out of the Mac's restic backup: reinstallable programs, caches, models, trash.
+# restic exclude patterns; ~/ is expanded at run time.
+~/ai/_to_delete
+~/.hermes/hermes-agent
+~/.hermes/installs
+~/.hermes/tools
+~/.hermes/cache
+~/.hermes/bin
+~/.hermes/audio_cache
+~/.hermes/image_cache
+~/.hermes/models_dev_cache.*
+~/.local/bin/claude
+~/.local/bin/agy*
+~/.local/bin/kubectl
+~/.local/bin/herdr
+~/.local/bin/python3*
+~/Library/Application Support/Claude/vm_bundles
+~/Library/Application Support/Claude/claude-code
+~/Library/Application Support/Claude/claude-code-vm
+~/Library/Application Support/Claude/claude-code-spare
+~/Library/Application Support/Claude/Claude Extensions
+~/Library/Application Support/Claude/Cache
+~/Library/Application Support/Claude/Code Cache
+~/Library/Application Support/Claude/GPUCache
+~/Library/Application Support/Claude/GPUPersistentCache
+~/Library/Application Support/Claude/DawnGraphiteCache
+~/Library/Application Support/Claude/DawnWebGPUCache
+~/Library/Application Support/Claude/GraphiteDawnCache
+~/Library/Application Support/Claude/Crashpad
+~/Library/Application Support/Claude/sentry
+~/Library/Application Support/Claude/fcache
+~/Library/Application Support/Claude/blob_storage
+node_modules
+.venv
+__pycache__
+.DS_Store
+~/.hermes/*.lock

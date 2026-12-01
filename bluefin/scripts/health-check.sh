@@ -60,6 +60,8 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   # shellcheck disable=SC2016
   run "LLM Wiki git backup (Mac), last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/llm-wiki-backup-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
   # shellcheck disable=SC2016
+  run "Mac restic backup to pCloud, last 3 runs" bash -c 'for f in "$HOME"/ai/notes/health/restic-backup-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 3 "$f"; done'
+  # shellcheck disable=SC2016
   run "ai-config pull, last run per machine" bash -c 'for f in "$HOME"/ai/notes/health/ai-config-pull-*.log; do [ -e "$f" ] || { echo "no logs"; break; }; echo "$(basename "$f"): $(tail -n 1 "$f")"; done'
   # shellcheck disable=SC2016
   run "Claude Desktop auto-update" bash -c 'cat "$1" 2>/dev/null || echo "no status file"; echo "last runs:"; tail -n 3 "$HOME"/ai/notes/health/claude-desktop-autoupdate-*.log 2>/dev/null || echo "no log yet"' _ "$CD_STATUS"
@@ -95,7 +97,7 @@ Bluetooth SCO or hands-free messages mean a headset was in call/voice mode; list
 Bluefin auto-updates nightly via uupd at about 4:00-4:15 AM, before this report; a staged rpm-ostree deployment just means reboot when convenient (Info, not Attention). \
 1Password is a Homebrew cask upgraded only by hand: flag Attention if it shows 'Not installed' or 'program: MISSING', and if an update is waiting list it as Attention with the command 'brew upgrade --cask 1password-gui-linux' (needs one sudo/YubiKey tap). \
 Journal errors are given as grouped counts across the full 24 hours (digits replaced by N): summarize them by count and source, and call out anything new compared with the previous report. \
-Automation sections (auto-deploy and drift, LLM Wiki git backup, ai-config pull, Claude Desktop auto-update, open pull requests): give each one table row with its result; \
+Automation sections (auto-deploy and drift, LLM Wiki git backup, Mac restic backup, ai-config pull, Claude Desktop auto-update, open pull requests): give each one table row with its result; \
 a separate 'Needs you' section is appended to the report by the script, so do not repeat those items as action items. \
 Do not invent data. If a section errored or is missing, say so. Output only the report."
 if [ -n "$PREV" ]; then
@@ -170,11 +172,13 @@ for f in "$OUT_DIR"/auto-deploy-*.status; do
   done < <(grep '^DRIFT' "$f")
   grep -q '^result: \(FAIL\|ERROR\)' "$f" && need "**Auto-deploy problem on $host:** $(grep -m1 '^result:' "$f" | cut -c9-200). See \`$f\`."
 done
-for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log; do
+for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/restic-backup-*.log; do
   [ -e "$f" ] || continue
   last=$(tail -n 1 "$f"); h=$(age_hours "${last%% *}")
-  case "$last" in *" FAIL "*) need "**Failing:** $(basename "$f" .log): ${last#* }" ;; esac
-  [ "$h" -gt 3 ] && need "**Not running:** $(basename "$f" .log) last ran ${h}h ago (expected hourly). Is the machine off, or the job stopped?"
+  # Hourly jobs are stalled after 3 hours; the daily Mac backup after 26.
+  case "$(basename "$f")" in restic-backup-*) max=26; every="daily" ;; *) max=3; every="hourly" ;; esac
+  case "$last" in *" FAIL "*|*" WARN "*) need "**Failing:** $(basename "$f" .log): ${last#* }" ;; esac
+  [ "$h" -gt "$max" ] && need "**Not running:** $(basename "$f" .log) last ran ${h}h ago (expected $every). Is the machine off, or the job stopped?"
 done
 for f in "$OUT_DIR"/claude-desktop-autoupdate-*.log; do
   [ -e "$f" ] || continue

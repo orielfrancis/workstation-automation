@@ -10,3 +10,9 @@ check 644 mac/launchd/com.oriel.workstation-automation-deploy.plist ~/Library/La
 # LLM Wiki hourly git backup (script deployed; its launchd agent is check only)
 deploy 755 mac/scripts/llm-wiki-backup.sh  ~/ai/sysadmin/llm-wiki/llm-wiki-backup.sh
 check 644 mac/launchd/com.oriel.llm-wiki-backup.plist ~/Library/LaunchAgents/com.oriel.llm-wiki-backup.plist
+
+# Daily restic backup of the AI work to pCloud (script and lists deployed; launchd agent check only)
+deploy 755 mac/scripts/restic-backup.sh  ~/ai/sysadmin/backup/restic-backup.sh
+deploy 644 mac/backup/include.txt        ~/ai/sysadmin/backup/include.txt
+deploy 644 mac/backup/exclude.txt        ~/ai/sysadmin/backup/exclude.txt
+check 644 mac/launchd/com.oriel.restic-backup.plist ~/Library/LaunchAgents/com.oriel.restic-backup.plist
