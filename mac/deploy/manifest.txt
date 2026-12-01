@@ -16,3 +16,7 @@ deploy 755 mac/scripts/restic-backup.sh  ~/ai/sysadmin/backup/restic-backup.sh
 deploy 644 mac/backup/include.txt        ~/ai/sysadmin/backup/include.txt
 deploy 644 mac/backup/exclude.txt        ~/ai/sysadmin/backup/exclude.txt
 check 644 mac/launchd/com.oriel.restic-backup.plist ~/Library/LaunchAgents/com.oriel.restic-backup.plist
+
+# Daily cleanup of ~/ai/_to_delete (reminders day 5 and 6, delete from day 7; launchd agent check only)
+deploy 755 mac/scripts/clean-to-delete.sh  ~/ai/sysadmin/clean-to-delete/clean-to-delete.sh
+check 644 mac/launchd/com.oriel.clean-to-delete.plist ~/Library/LaunchAgents/com.oriel.clean-to-delete.plist

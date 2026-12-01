@@ -62,9 +62,12 @@ These rules are mandatory.
 ## Never delete files
 - Don't use `rm`. Move files to `~/ai/_to_delete/` instead; `clean-to-delete`
   removes them after 21 days, with a reminder at day 14.
-- The deletion inside `clean-to-delete.sh` is the one designed exception. Don't
-  widen what it deletes, shorten its delays, or run it without `--dry-run`
-  while testing.
+- The deletions inside `bluefin/scripts/clean-to-delete.sh` (reminder day 14,
+  delete day 21) and `mac/scripts/clean-to-delete.sh` (reminders day 5 and 6,
+  delete from day 7, Oriel's choice on 2026-12-01) are the designed exceptions.
+  Both delete only inside `~/ai/_to_delete` and only after a reminder went out.
+  Don't widen what they delete, shorten their delays, or run them without
+  `--dry-run` while testing.
 
 ## Don't touch the live system without asking
 - Don't install, enable, disable or restart units, or copy files into place,
