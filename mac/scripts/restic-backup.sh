@@ -106,8 +106,15 @@ do_backup() {
   added=${added:-0}; secs=${secs:-0}
   case "$rc" in
     0) part OK "backup: ${files_new:-0} new, ${files_changed:-0} changed files, $(( ${added%%.*} / 1048576 )) MB uploaded, ${secs%%.*}s" ;;
-    3) errors=$(grep -c '"message_type":"error"' "$STATE/backup.err")
-       part WARN "backup saved, but $errors files could not be read (details: $STATE/backup.err)" ;;
+    3) # macOS keeps some private file tags (com.apple.security.private.*) unreadable even to the
+       # owner. The file CONTENT is saved; only that tag is skipped, so it is not a warning.
+       errors=$(grep -c '"message_type":"error"' "$STATE/backup.err")
+       tags=$(grep '"message_type":"error"' "$STATE/backup.err" | grep -c 'extended attribute com.apple.security.private')
+       if [ "$errors" -gt 0 ] && [ "$errors" -eq "$tags" ]; then
+         part OK "backup: ${files_new:-0} new, ${files_changed:-0} changed files, $(( ${added%%.*} / 1048576 )) MB uploaded, ${secs%%.*}s ($tags macOS-private file tags skipped; contents saved)"
+       else
+         part WARN "backup saved, but $((errors - tags)) files could not be read (details: $STATE/backup.err)"
+       fi ;;
     *) fail "restic backup exit $rc: $(restic_error "$STATE/backup.err")" ;;
   esac
 }

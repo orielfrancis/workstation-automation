@@ -44,10 +44,12 @@ mac/
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
 ├── launchd/
+│   ├── com.oriel.clean-to-delete.plist                 daily 10:00 cleanup of ~/ai/_to_delete
 │   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
 │   ├── com.oriel.restic-backup.plist                   daily 02:30 restic backup to pCloud
 │   └── com.oriel.workstation-automation-deploy.plist   hourly auto-deploy on the Mac
 └── scripts/
+    ├── clean-to-delete.sh    Mac cleanup of ~/ai/_to_delete: reminders day 5 and 6, delete from day 7
     ├── llm-wiki-backup.sh    hourly: commit the LLM Wiki and push it to its private GitHub repo
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
@@ -73,7 +75,8 @@ shared/
 
 On the Mac Mini, launchd agents run auto-deploy (`com.oriel.workstation-automation-deploy`) and
 the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) hourly, and the restic backup
-(`com.oriel.restic-backup`) daily at 02:30.
+(`com.oriel.restic-backup`) daily at 02:30, and the `_to_delete` cleanup
+(`com.oriel.clean-to-delete`) daily at 10:00.
 
 All nine timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
@@ -272,6 +275,14 @@ logs, notices and reports say what happened.
   One-time setup: `llm-wiki-backup.sh --init <repo URL>`. Log:
   `~/ai/notes/health/llm-wiki-backup-<host>.log`; failures and stalls appear
   under "Needs you".
+- **Mac `_to_delete` cleanup (daily 10:00).** `mac/scripts/clean-to-delete.sh`
+  follows Oriel's Mac rule: a notice on day 5 ("deleted in 2 days") and day 6
+  ("deleted tomorrow") for each item, deletion from day 7, and never without a
+  reminder at least about a day earlier (if the Mac was off, deletion waits a
+  day). Each top-level file or folder is one item, and its age is the time it
+  arrived (`ctime`, set by `mv`). `--dry-run` reports only. Log:
+  `~/ai/notes/health/clean-to-delete-<host>.log`; deletions also go to
+  `~/.local/state/clean-to-delete/deleted.log`. Bluefin keeps its 14/21-day schedule.
 - **Mac restic backup to pCloud (daily 02:30).** `mac/scripts/restic-backup.sh`
   saves everything tied to the AI work (`mac/backup/include.txt`: the vaults,
   `~/ai`, `~/dev`, Claude Code and Claude Desktop settings, Hermes config,
@@ -384,6 +395,11 @@ rclone config create pcloud pcloud
 install -m644 mac/launchd/com.oriel.restic-backup.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.restic-backup.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.restic-backup (the backup in pCloud stays)
+# _to_delete cleanup (preview first with --dry-run)
+~/ai/sysadmin/clean-to-delete/clean-to-delete.sh --dry-run
+install -m644 mac/launchd/com.oriel.clean-to-delete.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.clean-to-delete.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.clean-to-delete
 
 # System-level (needs sudo): turn off uupd's brew module. Back up the current file first.
 sudo cp -a /etc/uupd/config.json /etc/uupd/config.json.bak-$(date +%F)

@@ -62,6 +62,8 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   # shellcheck disable=SC2016
   run "Mac restic backup to pCloud, last 3 runs" bash -c 'for f in "$HOME"/ai/notes/health/restic-backup-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 3 "$f"; done'
   # shellcheck disable=SC2016
+  run "Mac _to_delete cleanup, last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/clean-to-delete-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
+  # shellcheck disable=SC2016
   run "ai-config pull, last run per machine" bash -c 'for f in "$HOME"/ai/notes/health/ai-config-pull-*.log; do [ -e "$f" ] || { echo "no logs"; break; }; echo "$(basename "$f"): $(tail -n 1 "$f")"; done'
   # shellcheck disable=SC2016
   run "Claude Desktop auto-update" bash -c 'cat "$1" 2>/dev/null || echo "no status file"; echo "last runs:"; tail -n 3 "$HOME"/ai/notes/health/claude-desktop-autoupdate-*.log 2>/dev/null || echo "no log yet"' _ "$CD_STATUS"
@@ -172,11 +174,11 @@ for f in "$OUT_DIR"/auto-deploy-*.status; do
   done < <(grep '^DRIFT' "$f")
   grep -q '^result: \(FAIL\|ERROR\)' "$f" && need "**Auto-deploy problem on $host:** $(grep -m1 '^result:' "$f" | cut -c9-200). See \`$f\`."
 done
-for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/restic-backup-*.log; do
+for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/restic-backup-*.log "$OUT_DIR"/clean-to-delete-*.log; do
   [ -e "$f" ] || continue
   last=$(tail -n 1 "$f"); h=$(age_hours "${last%% *}")
-  # Hourly jobs are stalled after 3 hours; the daily Mac backup after 26.
-  case "$(basename "$f")" in restic-backup-*) max=26; every="daily" ;; *) max=3; every="hourly" ;; esac
+  # Hourly jobs are stalled after 3 hours; the daily Mac jobs (backup, cleanup) after 26.
+  case "$(basename "$f")" in restic-backup-*|clean-to-delete-*) max=26; every="daily" ;; *) max=3; every="hourly" ;; esac
   case "$last" in *" FAIL "*|*" WARN "*) need "**Failing:** $(basename "$f" .log): ${last#* }" ;; esac
   [ "$h" -gt "$max" ] && need "**Not running:** $(basename "$f" .log) last ran ${h}h ago (expected $every). Is the machine off, or the job stopped?"
 done
