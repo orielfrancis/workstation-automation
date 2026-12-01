@@ -72,10 +72,10 @@ in_window() {  # file modified inside the window?
   done
 
   echo; echo "===== AUTOMATIONS: deploys, updates, rollbacks and failures (routine 'OK unchanged' lines left out) ====="
-  for f in "$NOTES"/health/auto-deploy-*.log "$NOTES"/health/claude-desktop-autoupdate-*.log "$NOTES"/health/ai-config-pull-*.log "$NOTES"/health/llm-wiki-backup-*.log; do
+  for f in "$NOTES"/health/auto-deploy-*.log "$NOTES"/health/claude-desktop-autoupdate-*.log "$NOTES"/health/ai-config-pull-*.log "$NOTES"/health/llm-wiki-backup-*.log "$NOTES"/health/restic-backup-*.log; do
     [ -e "$f" ] || continue
     lines=$(awk -v s="$START" -v e="$END" 'substr($1,1,10) >= s && substr($1,1,10) <= e' "$f" \
-            | grep -E ' (OK deployed|OK updated|OK init|ROLLBACK|FAIL|ERROR) ' | cut -c1-220 | tail -n 15)
+            | grep -E ' (OK deployed|OK updated|OK init|OK restore test|ROLLBACK|FAIL|WARN|ERROR) ' | cut -c1-220 | tail -n 15)
     [ -n "$lines" ] && { echo "--- $(basename "$f" .log)"; echo "$lines"; }
   done
 

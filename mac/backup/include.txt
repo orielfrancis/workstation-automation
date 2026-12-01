@@ -1,0 +1,21 @@
+# What the Mac's restic backup saves (one path per line; ~/ is expanded at run time).
+# Chosen on 2026-12-01: everything connected to the AI work, plus credentials (restic encrypts).
+# ~/Documents and ~/Desktop are deliberately NOT backed up (Oriel's decision).
+~/obsidian
+~/syncshared
+~/ai
+~/dev
+~/.claude
+~/.claude.json
+~/.hermes
+~/.config
+~/.local/bin
+~/.ssh
+~/.gnupg
+~/.kube
+~/.gitconfig
+~/.zshrc
+~/.zprofile
+~/Library/LaunchAgents
+~/Library/Application Support/Claude
+~/Library/Application Support/obsidian/obsidian.json

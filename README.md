@@ -38,14 +38,19 @@ bluefin/
 └── uupd/
     └── config.json           turns off uupd's brew module (installed to /etc/uupd/config.json; system-level, needs sudo)
 mac/
+├── backup/
+│   ├── include.txt           what the Mac's restic backup saves
+│   └── exclude.txt           what it leaves out (programs, caches, models, trash)
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
 ├── launchd/
 │   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
+│   ├── com.oriel.restic-backup.plist                   daily 02:30 restic backup to pCloud
 │   └── com.oriel.workstation-automation-deploy.plist   hourly auto-deploy on the Mac
 └── scripts/
     ├── llm-wiki-backup.sh    hourly: commit the LLM Wiki and push it to its private GitHub repo
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
+    ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
 shared/
 └── scripts/
@@ -67,7 +72,8 @@ shared/
 | `claude-desktop-autoupdate.timer` | Daily 04:20 | Install a new Claude Desktop release when it is safe, with auto-rollback |
 
 On the Mac Mini, launchd agents run auto-deploy (`com.oriel.workstation-automation-deploy`) and
-the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) hourly.
+the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) hourly, and the restic backup
+(`com.oriel.restic-backup`) daily at 02:30.
 
 All nine timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
@@ -266,6 +272,19 @@ logs, notices and reports say what happened.
   One-time setup: `llm-wiki-backup.sh --init <repo URL>`. Log:
   `~/ai/notes/health/llm-wiki-backup-<host>.log`; failures and stalls appear
   under "Needs you".
+- **Mac restic backup to pCloud (daily 02:30).** `mac/scripts/restic-backup.sh`
+  saves everything tied to the AI work (`mac/backup/include.txt`: the vaults,
+  `~/ai`, `~/dev`, Claude Code and Claude Desktop settings, Hermes config,
+  `~/.config`, scripts, and credentials such as `~/.ssh` and `~/.gnupg`), without
+  reinstallable programs, caches, models or `~/ai/_to_delete`. `~/Documents` and
+  `~/Desktop` are not included. restic **encrypts on the Mac** and keeps 7 daily,
+  5 weekly and 12 monthly copies in pCloud `Backups/restic-mac`, reached through
+  rclone. Sundays: prune plus an integrity check (5% of the data read back).
+  The 1st of the month: a **restore test** that restores sample files and compares
+  them with the originals. The password lives in the login keychain (service
+  `restic-mac-backup`) **and must also be kept in 1Password**: without it nothing
+  can be restored. Log: `~/ai/notes/health/restic-backup-<host>.log`; FAIL, WARN or
+  no backup for 26 hours appear under "Needs you".
 
 ## Authentication
 
@@ -358,6 +377,13 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.workstation-au
 install -m644 mac/launchd/com.oriel.llm-wiki-backup.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.llm-wiki-backup.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.llm-wiki-backup (the wiki's .git folder can stay; it is harmless)
+# Restic backup: tools, pCloud sign-in (browser), password (copy it into 1Password), then the daily job
+brew install restic rclone
+rclone config create pcloud pcloud
+~/ai/sysadmin/backup/restic-backup.sh init
+install -m644 mac/launchd/com.oriel.restic-backup.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.restic-backup.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.restic-backup (the backup in pCloud stays)
 
 # System-level (needs sudo): turn off uupd's brew module. Back up the current file first.
 sudo cp -a /etc/uupd/config.json /etc/uupd/config.json.bak-$(date +%F)

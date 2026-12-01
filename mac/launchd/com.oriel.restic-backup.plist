@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily 02:30: encrypted restic backup of the AI work to pCloud (Sundays also prune and check,
+     the 1st of the month also a restore test). A run missed while the Mac slept runs on wake.
+     Runs in the logged-in session, so restic can read its password from the keychain.
+     Install: see README "Mac Mini". $HOME is expanded by bash, so no user name is hard-coded. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.oriel.restic-backup</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>exec /bin/bash "$HOME/ai/sysadmin/backup/restic-backup.sh" run</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>2</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+</dict>
+</plist>
