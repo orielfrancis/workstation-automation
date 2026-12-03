@@ -53,6 +53,7 @@ mac/
     ├── llm-wiki-backup.sh    hourly: commit the LLM Wiki and push it to its private GitHub repo
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
+    ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
 shared/
 └── scripts/
@@ -296,6 +297,18 @@ logs, notices and reports say what happened.
   `restic-mac-backup`) **and must also be kept in 1Password**: without it nothing
   can be restored. Log: `~/ai/notes/health/restic-backup-<host>.log`; FAIL, WARN or
   no backup for 26 hours appear under "Needs you".
+- **Study files to Markdown (Mac, run by hand).** `mac/scripts/to-markdown.sh`
+  copies a PDF, Word, PowerPoint, Excel or EPUB file into the study library
+  `~/syncshared/study/` (optionally `--topic NAME`) and converts it with
+  Microsoft's MarkItDown to `NAME.md` next to it, with a short header (source,
+  date, tool version, pages). Claude can then read or search the text instead of
+  the whole PDF: no page images, so roughly a third to half fewer tokens per page.
+  It never overwrites (an older `.md` becomes `.md.prev`; an unchanged result is
+  left alone), and warns when a PDF has under 200 characters of text per page
+  (scanned: keep using the PDF). `--dry-run` changes nothing. Needs MarkItDown,
+  installed once with `uv tool install 'markitdown[pdf,docx,pptx,xlsx]'`. Log:
+  `~/ai/notes/health/to-markdown-<host>.log`; a desktop notice on a failure or a
+  scanned PDF.
 
 ## Authentication
 
@@ -400,6 +413,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.restic-backup.
 install -m644 mac/launchd/com.oriel.clean-to-delete.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.clean-to-delete.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.clean-to-delete
+# Study files to Markdown: the tool once (auto-deploy installs to-markdown.sh)
+uv tool install 'markitdown[pdf,docx,pptx,xlsx]'
+~/ai/sysadmin/markitdown/to-markdown.sh --dry-run ~/Downloads/paper.pdf
+# Undo: uv tool uninstall markitdown; move ~/ai/sysadmin/markitdown to ~/ai/_to_delete/
 
 # System-level (needs sudo): turn off uupd's brew module. Back up the current file first.
 sudo cp -a /etc/uupd/config.json /etc/uupd/config.json.bak-$(date +%F)
