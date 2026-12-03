@@ -20,3 +20,6 @@ check 644 mac/launchd/com.oriel.restic-backup.plist ~/Library/LaunchAgents/com.o
 # Daily cleanup of ~/ai/_to_delete (reminders day 5 and 6, delete from day 7; launchd agent check only)
 deploy 755 mac/scripts/clean-to-delete.sh  ~/ai/sysadmin/clean-to-delete/clean-to-delete.sh
 check 644 mac/launchd/com.oriel.clean-to-delete.plist ~/Library/LaunchAgents/com.oriel.clean-to-delete.plist
+
+# Study files to Markdown with MarkItDown (run by hand; needs: uv tool install 'markitdown[pdf,docx,pptx,xlsx]')
+deploy 755 mac/scripts/to-markdown.sh  ~/ai/sysadmin/markitdown/to-markdown.sh
