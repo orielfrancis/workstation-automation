@@ -174,7 +174,7 @@ for f in "$OUT_DIR"/auto-deploy-*.status; do
   done < <(grep '^DRIFT' "$f")
   grep -q '^result: \(FAIL\|ERROR\)' "$f" && need "**Auto-deploy problem on $host:** $(grep -m1 '^result:' "$f" | cut -c9-200). See \`$f\`."
 done
-for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/restic-backup-*.log "$OUT_DIR"/clean-to-delete-*.log; do
+for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/wintermute-vault-pull-*.log "$OUT_DIR"/restic-backup-*.log "$OUT_DIR"/clean-to-delete-*.log; do
   [ -e "$f" ] || continue
   last=$(tail -n 1 "$f"); h=$(age_hours "${last%% *}")
   # Hourly jobs are stalled after 3 hours; the daily Mac jobs (backup, cleanup) after 26.
