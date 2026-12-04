@@ -43,10 +43,13 @@ mac/
 │   └── exclude.txt           what it leaves out (programs, caches, models, trash)
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
+├── tests/
+│   └── wintermute-vault-pull.test.sh   tests for the vault pull (bash mac/tests/...)
 ├── launchd/
 │   ├── com.oriel.clean-to-delete.plist                 daily 10:00 cleanup of ~/ai/_to_delete
 │   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
 │   ├── com.oriel.restic-backup.plist                   daily 02:30 restic backup to pCloud
+│   ├── com.oriel.wintermute-vault-pull.plist           hourly read-only pull of wintermute-lab's vault
 │   └── com.oriel.workstation-automation-deploy.plist   hourly auto-deploy on the Mac
 └── scripts/
     ├── clean-to-delete.sh    Mac cleanup of ~/ai/_to_delete: reminders day 5 and 6, delete from day 7
@@ -54,6 +57,7 @@ mac/
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
+    ├── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
 shared/
 └── scripts/
@@ -75,7 +79,8 @@ shared/
 | `claude-desktop-autoupdate.timer` | Daily 04:20 | Install a new Claude Desktop release when it is safe, with auto-rollback |
 
 On the Mac Mini, launchd agents run auto-deploy (`com.oriel.workstation-automation-deploy`) and
-the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) hourly, and the restic backup
+the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) and the wintermute-lab vault pull
+(`com.oriel.wintermute-vault-pull`) hourly, and the restic backup
 (`com.oriel.restic-backup`) daily at 02:30, and the `_to_delete` cleanup
 (`com.oriel.clean-to-delete`) daily at 10:00.
 
@@ -276,6 +281,18 @@ logs, notices and reports say what happened.
   One-time setup: `llm-wiki-backup.sh --init <repo URL>`. Log:
   `~/ai/notes/health/llm-wiki-backup-<host>.log`; failures and stalls appear
   under "Needs you".
+- **wintermute-lab vault pull (Mac, hourly).** `mac/scripts/wintermute-vault-pull.sh`
+  keeps a read-only copy of the Hermes Cloud agent's notes repo
+  (`orielfrancis/wintermute-vault`) in `~/obsidian/wintermute-vault`, through a
+  read-only deploy key (SSH alias `github-wintermute-ro`). It never pushes. It
+  fails loudly, leaving the copy as it was, if GitHub's history was rewritten or
+  the Mac copy has local edits; it warns (with a notice) when a pulled change looks
+  like a secret (the LLM Wiki list plus Craft MCP addresses), and once when the
+  agent has gone quiet (no commit for 8 days; it commits a weekly summary every
+  Sunday). One fetch failure stays quiet; a second in a row sends a notice. Tests:
+  `bash mac/tests/wintermute-vault-pull.test.sh`. Log:
+  `~/ai/notes/health/wintermute-vault-pull-<host>.log`; WARN/FAIL lines and
+  stalls appear under "Needs you".
 - **Mac `_to_delete` cleanup (daily 10:00).** `mac/scripts/clean-to-delete.sh`
   follows Oriel's Mac rule: a notice on day 5 ("deleted in 2 days") and day 6
   ("deleted tomorrow") for each item, deletion from day 7, and never without a
@@ -401,6 +418,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.workstation-au
 install -m644 mac/launchd/com.oriel.llm-wiki-backup.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.llm-wiki-backup.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.llm-wiki-backup (the wiki's .git folder can stay; it is harmless)
+# wintermute-lab vault pull (after the read-only deploy key, SSH alias and clone exist)
+install -m644 mac/launchd/com.oriel.wintermute-vault-pull.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.wintermute-vault-pull.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.wintermute-vault-pull, then move the plist to ~/ai/_to_delete/
 # Restic backup: tools, pCloud sign-in (browser), password (copy it into 1Password), then the daily job
 brew install restic rclone
 rclone config create pcloud pcloud

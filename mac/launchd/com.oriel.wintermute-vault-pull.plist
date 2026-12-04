@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hourly: pull wintermute-lab's vault into ~/obsidian/wintermute-vault (read-only deploy key) and
+     warn if history was rewritten, a secret appears, or the agent goes quiet.
+     Install: see README "Mac Mini". $HOME is expanded by bash, so no user name is hard-coded. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.oriel.wintermute-vault-pull</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>exec /bin/bash "$HOME/ai/sysadmin/wintermute-vault/wintermute-vault-pull.sh"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+</dict>
+</plist>

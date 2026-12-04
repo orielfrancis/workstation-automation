@@ -23,3 +23,7 @@ check 644 mac/launchd/com.oriel.clean-to-delete.plist ~/Library/LaunchAgents/com
 
 # Study files to Markdown with MarkItDown (run by hand; needs: uv tool install 'markitdown[pdf,docx,pptx,xlsx]')
 deploy 755 mac/scripts/to-markdown.sh  ~/ai/sysadmin/markitdown/to-markdown.sh
+
+# wintermute-lab vault: hourly read-only pull with rewrite/secret/quiet alerts (launchd agent check only)
+deploy 755 mac/scripts/wintermute-vault-pull.sh  ~/ai/sysadmin/wintermute-vault/wintermute-vault-pull.sh
+check 644 mac/launchd/com.oriel.wintermute-vault-pull.plist ~/Library/LaunchAgents/com.oriel.wintermute-vault-pull.plist
