@@ -400,6 +400,12 @@ test_real_system_stage_end_to_end() {
   check "system vault copy" test -s "$T/sysvault/system-map.html"
 }
 
+test_page_links_to_system_map() {
+  run
+  check "system map link" has "$(page)" 'id="systemLink"' &&
+  check "vault copy target" has "$(page)" '"system-map.html"'
+}
+
 TESTS="test_builds_page_from_valid_inventory test_unchanged_inputs_skip_rebuild test_force_rebuilds
 test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fails
 test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
@@ -414,7 +420,7 @@ test_serve_down_notice_once test_serve_check_needs_page_content test_serve_check
 test_system_stage_fragment_appended test_system_warn_makes_warn test_system_fail_makes_fail_but_setup_swaps
 test_setup_fail_still_runs_system test_setup_fail_notice_not_repeated_with_system_part test_setup_json_passed
 test_force_passed_to_system test_system_no_output_is_fail
-test_real_system_stage_end_to_end"
+test_real_system_stage_end_to_end test_page_links_to_system_map"
 
 for t in $TESTS; do
   setup
