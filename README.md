@@ -49,6 +49,7 @@ mac/
 ├── tests/
 │   ├── fixtures/setup-map.sample.yaml  made-up inventory for the Setup Map tests and previews
 │   ├── setup-map-build.test.sh         tests for the Setup Map build (bash mac/tests/...)
+│   ├── setup-map-serve.test.sh         tests for the Setup Map page server
 │   ├── system-map-build.test.sh        tests for the System Map build
 │   ├── fixtures/system-map.sample.yaml made-up inventory for the System Map tests
 │   └── wintermute-vault-pull.test.sh   tests for the vault pull (bash mac/tests/...)
@@ -66,6 +67,7 @@ mac/
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
     ├── setup-map-build.sh    hourly: build the Setup Map page from ai-config's inventory; flag unmapped things
+    ├── setup-map-serve.py    always on: the Setup Map page server (http.server with relative folder redirects)
     ├── system-map-build.sh   called by setup-map-build.sh: build the System Map page
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
     ├── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
@@ -321,9 +323,17 @@ logs, notices and reports say what happened.
   `AI-Vault/10-AI-Stack/setup-map.html`. Notices on FAIL and when the number of
   unmapped things rises. Tests: `bash mac/tests/setup-map-build.test.sh`. Log:
   `~/ai/notes/health/setup-map-<host>.log` (in the daily health report).
-  The page reaches the tailnet in two hops: `com.oriel.setup-map-serve` (the
-  macOS system Python's `http.server`) serves the site folder on
-  `127.0.0.1:8787`, this Mac only, and Tailscale Serve forwards `/map` to it.
+  The page reaches the tailnet in two hops: `com.oriel.setup-map-serve` runs
+  `mac/scripts/setup-map-serve.py` (installed by auto-deploy to
+  `~/ai/sysadmin/setup-map/`) with the macOS system Python. It serves the site
+  folder on `127.0.0.1:8787`, this Mac only, and Tailscale Serve forwards `/map`
+  to it. The server is Python's `http.server` with one change: a folder asked
+  for without its final slash gets a relative redirect (`./system/`), so
+  `/map/system` lands on `/map/system/`. The stock server's absolute redirect
+  (`/system/`) dropped the `/map` prefix that Tailscale strips on the way in.
+  Tests: `bash mac/tests/setup-map-serve.test.sh`. A running server keeps the
+  code it started with: after auto-deploy installs a new version, restart it
+  with `launchctl kickstart -k gui/$(id -u)/com.oriel.setup-map-serve`.
   The Tailscale app cannot serve a folder itself ("Path serving is not
   supported on macOS"). Each hourly build checks that the page answers there;
   if not, its log line is WARN `page server not answering` and one notice goes
@@ -472,7 +482,9 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.wintermute-vau
 install -m644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.setup-map-build, then move the plist to ~/ai/_to_delete/
-# Setup Map page server (port 8787, this Mac only), then forward /map on the tailnet to it
+# Setup Map page server (port 8787, this Mac only), then forward /map on the tailnet to it.
+# Install the plist after auto-deploy has put ~/ai/sysadmin/setup-map/setup-map-serve.py in place.
+# To replace a running copy, launchctl bootout gui/$(id -u)/com.oriel.setup-map-serve first.
 install -m644 mac/launchd/com.oriel.setup-map-serve.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-serve.plist
 tailscale serve --bg --set-path /map http://127.0.0.1:8787
