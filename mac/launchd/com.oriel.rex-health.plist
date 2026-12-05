@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hourly: read-only health check of the Rex terminal servers (the Mac's own and the laptop's).
+     Install: see README "Mac Mini". $HOME is expanded by bash, so no user name is hard-coded. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.oriel.rex-health</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>exec /bin/bash "$HOME/ai/sysadmin/rex-health/rex-health.sh"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+</dict>
+</plist>
