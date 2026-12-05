@@ -1,0 +1,26 @@
+# Made-up System Map inventory for the tests in mac/tests/system-map-build.test.sh.
+# Real names live only in the private ai-config repo (map/system-map.yaml).
+page: {title: "Sample System Map", lede: "Made-up names for tests.", reviewed: "2026-12-01"}
+zones:
+  - {id: left, title: "Left box", sub: "made up", role: bf, x: 10, y: 10, w: 300, h: 200, notes: [], subheads: []}
+  - {id: right, title: "Right box", sub: "made up", role: mm, x: 320, y: 10, w: 300, h: 200,
+     notes: [{x: 470, y: 190, text: "a note", anchor: middle}], subheads: [{x: 330, y: 180, text: "Files"}]}
+nodes:
+  - {id: n-one, zone: left, x: 20, y: 50, w: 170, h: 52, t: "Node one", s: "first", st: ok, where: "Left",
+     d: ["Uses `code` and **bold**."], health: [job-a], covers: [part-x]}
+  - {id: n-two, zone: right, x: 330, y: 50, w: 170, h: 52, t: "Node two", s: "second", st: hold, where: "Right",
+     d: ["Plain line."]}
+edges:
+  - [n-one, n-two, inf, "asks"]
+  - [n-two, n-one, sync, "copies", true]
+start_here: [{id: n-one, text: "where to begin"}]
+legend: [{role: bf, name: "Left", text: "the left side"}]
+tiers: {head: [Tier, Engine], rows: [["1", "local"]]}
+access: {head: [Actor, Left], rows: [["Someone", {v: "yes", text: "Yes."}]]}
+status_cards: {ok: ["fine"], check: ["look"], decide: ["choose"], hold: ["later"]}
+changes: []
+rules: [{title: "A rule", text: "Do it.", source: "AGENTS.md"}]
+timeline: {repos: [], notes: "~/ai/notes", days: 21, skip_topics: []}
+health_jobs: {job-a: 3, job-b: 26, job-c: 0}
+not_shown: [part-z]
+footer: "Made-up footer."
