@@ -34,5 +34,6 @@ deploy 755 mac/scripts/setup-map-build.sh  ~/ai/sysadmin/setup-map/setup-map-bui
 deploy 644 mac/setup-map/template.html     ~/ai/sysadmin/setup-map/template.html
 deploy 755 mac/scripts/system-map-build.sh ~/ai/sysadmin/setup-map/system-map-build.sh
 deploy 644 mac/setup-map/system-template.html ~/ai/sysadmin/setup-map/system-template.html
+deploy 755 mac/scripts/setup-map-serve.py ~/ai/sysadmin/setup-map/setup-map-serve.py
 check 644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
 check 644 mac/launchd/com.oriel.setup-map-serve.plist ~/Library/LaunchAgents/com.oriel.setup-map-serve.plist

@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Always on: serve the Setup Map folder (~/ai/setup-map/site) on 127.0.0.1:8787, this Mac only.
      Tailscale Serve forwards the tailnet address /map to it (the Tailscale app may not serve a
-     folder itself). Uses the macOS system Python; read-only, serves just that folder.
+     folder itself). Runs setup-map-serve.py (installed by auto-deploy) with the macOS system
+     Python: http.server plus relative folder redirects, so /map/system keeps its /map prefix.
+     Read-only, serves just that folder.
      Requests are logged to ~/ai/setup-map/serve.log. The hourly build (com.oriel.setup-map-build)
      checks that it answers and warns if not. launchd restarts it if it stops (KeepAlive).
      Install: see README "Mac Mini". $HOME is expanded by bash, so no user name is hard-coded. -->
@@ -16,7 +18,7 @@
   <array>
     <string>/bin/bash</string>
     <string>-c</string>
-    <string>exec /usr/bin/python3 -m http.server 8787 --bind 127.0.0.1 --directory "$HOME/ai/setup-map/site" 2>>"$HOME/ai/setup-map/serve.log"</string>
+    <string>exec /usr/bin/python3 -I "$HOME/ai/sysadmin/setup-map/setup-map-serve.py" 8787 "$HOME/ai/setup-map/site" 2>>"$HOME/ai/setup-map/serve.log"</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
