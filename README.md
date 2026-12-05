@@ -54,6 +54,7 @@ mac/
 │   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
 │   ├── com.oriel.restic-backup.plist                   daily 02:30 restic backup to pCloud
 │   ├── com.oriel.setup-map-build.plist                 hourly Setup Map page build
+│   ├── com.oriel.setup-map-serve.plist                 serves the Setup Map on 127.0.0.1:8787 (Mac only)
 │   ├── com.oriel.wintermute-vault-pull.plist           hourly read-only pull of wintermute-lab's vault
 │   └── com.oriel.workstation-automation-deploy.plist   hourly auto-deploy on the Mac
 └── scripts/
@@ -89,7 +90,8 @@ the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) and the wintermute-lab vau
 (`com.oriel.wintermute-vault-pull`) and the Setup Map build (`com.oriel.setup-map-build`)
 hourly, and the restic backup
 (`com.oriel.restic-backup`) daily at 02:30, and the `_to_delete` cleanup
-(`com.oriel.clean-to-delete`) daily at 10:00.
+(`com.oriel.clean-to-delete`) daily at 10:00. The Setup Map page server
+(`com.oriel.setup-map-serve`) runs all the time.
 
 All nine timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
@@ -311,10 +313,17 @@ logs, notices and reports say what happened.
   health logs, `~/obsidian` folders) and flags anything not on the map as
   "unmapped", then swaps the new page in only after checking it, keeping
   `index.prev.html`. A bad inventory leaves the old page live. Output:
-  `~/ai/setup-map/site/index.html` (served on the tailnet at `/map`) and a copy at
+  `~/ai/setup-map/site/index.html` and a copy at
   `AI-Vault/10-AI-Stack/setup-map.html`. Notices on FAIL and when the number of
   unmapped things rises. Tests: `bash mac/tests/setup-map-build.test.sh`. Log:
   `~/ai/notes/health/setup-map-<host>.log` (in the daily health report).
+  The page reaches the tailnet in two hops: `com.oriel.setup-map-serve` (the
+  macOS system Python's `http.server`) serves the site folder on
+  `127.0.0.1:8787`, this Mac only, and Tailscale Serve forwards `/map` to it.
+  The Tailscale app cannot serve a folder itself ("Path serving is not
+  supported on macOS"). Each hourly build checks that the page answers there;
+  if not, its log line is WARN `page server not answering` and one notice goes
+  out per outage. Requests are logged to `~/ai/setup-map/serve.log`.
 - **Mac `_to_delete` cleanup (daily 10:00).** `mac/scripts/clean-to-delete.sh`
   follows Oriel's Mac rule: a notice on day 5 ("deleted in 2 days") and day 6
   ("deleted tomorrow") for each item, deletion from day 7, and never without a
@@ -448,6 +457,12 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.wintermute-vau
 install -m644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.setup-map-build, then move the plist to ~/ai/_to_delete/
+# Setup Map page server (port 8787, this Mac only), then forward /map on the tailnet to it
+install -m644 mac/launchd/com.oriel.setup-map-serve.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-serve.plist
+tailscale serve --bg --set-path /map http://127.0.0.1:8787
+# Undo: tailscale serve --https=443 --set-path /map off
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.setup-map-serve, then move the plist to ~/ai/_to_delete/
 # Restic backup: tools, pCloud sign-in (browser), password (copy it into 1Password), then the daily job
 brew install restic rclone
 rclone config create pcloud pcloud

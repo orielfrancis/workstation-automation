@@ -16,16 +16,19 @@
 #
 # Usage:   setup-map-build.sh [--force]    (launchd com.oriel.setup-map-build, hourly)
 # Install: ~/ai/sysadmin/setup-map/setup-map-build.sh and template.html (deployed by auto-deploy)
-# Output:  ~/ai/setup-map/site/index.html (served on the tailnet at /map), index.prev.html,
+# Output:  ~/ai/setup-map/site/index.html (served by com.oriel.setup-map-serve on 127.0.0.1:8787,
+#          which Tailscale Serve forwards to the tailnet at /map), index.prev.html,
 #          and a copy at ~/syncshared/AI-Vault/10-AI-Stack/setup-map.html
 # Log:     ~/ai/notes/health/setup-map-<host>.log, one line per run:
 #            OK rebuilt|unchanged parts=N journeys=N unmapped=N missing=N
-#            WARN ... (unmapped or missing above 0, or the vault copy was skipped)
+#            WARN ... (unmapped or missing above 0, the vault copy was skipped, or the page
+#                     server did not answer)
 #            FAIL <reason> (old page kept)
-# Alerts:  a notice on FAIL (not repeated while the same FAIL repeats), and when the number of
-#          unmapped things goes up.
+# Alerts:  a notice on FAIL (not repeated while the same FAIL repeats), when the number of
+#          unmapped things goes up, and when the page server stops answering (once per outage).
 # Test overrides: SM_INVENTORY, SM_TEMPLATE, SM_SITE, SM_VAULT_COPY, SM_STATE, SM_LOG,
-#          SM_NOTIFY (command called with TITLE MESSAGE), SM_HOME (root of the drift sources).
+#          SM_NOTIFY (command called with TITLE MESSAGE), SM_HOME (root of the drift sources),
+#          SM_SERVE_URL (page-server address to check; empty skips the check).
 #          Tests: mac/tests/setup-map-build.test.sh
 # Exit:    0 on OK and WARN, 1 on FAIL.
 # macOS system bash 3.2: no mapfile, no associative arrays.
@@ -43,6 +46,7 @@ STATE="${SM_STATE:-$HOME/ai/setup-map/state}"
 LOG="${SM_LOG:-$HOME/ai/notes/health/setup-map-$(hostname -s).log}"
 NOTIFY="${SM_NOTIFY:-notify_osascript}"
 SHOME="${SM_HOME:-$HOME}"
+SERVE_URL="${SM_SERVE_URL-http://127.0.0.1:8787/}"   # set it empty to skip the page-server check
 FORCE=0
 [ "${1:-}" = "--force" ] && FORCE=1
 mkdir -p "$(dirname "$LOG")"
@@ -117,7 +121,8 @@ drift_keys() {
       [ -e "$f" ] && echo "launchd:$(basename "$f" .plist)"
     done
     for f in "$SHOME"/ai/notes/health/auto-deploy-*.status; do
-      [ -e "$f" ] && sed -n -E 's#^[A-Za-z][A-Za-z ]*[[:space:]]{2,}([~/][^[:space:]]*).*$#deployed:\1#p' "$f"
+      # status words as written by shared/scripts/auto-deploy.sh ("deployed" has one space)
+      [ -e "$f" ] && sed -n -E 's#^(in sync|deployed|DRIFT|WOULD DEPLOY)[[:space:]]+([~/][^[:space:]]*).*$#deployed:\2#p' "$f"
     done
     for f in "$SHOME"/ai/notes/health/*.log; do
       [ -e "$f" ] || continue
@@ -218,6 +223,23 @@ if [ ! -d "$vdir" ]; then
 elif ! cmp -s "$SITE/index.html" "$VAULT_COPY"; then
   if ! { cp "$SITE/index.html" "$VAULT_COPY.tmp" && mv "$VAULT_COPY.tmp" "$VAULT_COPY"; }; then
     level=WARN; note=" ; vault copy failed"
+  fi
+fi
+
+# ---------- 5. Is the page being served? ----------
+# com.oriel.setup-map-serve serves the site folder on 127.0.0.1:8787 and Tailscale Serve forwards
+# /map to it. Read-only check: the page must answer and carry the map data.
+if [ -n "$SERVE_URL" ]; then
+  # Read the whole page first: "curl | grep -q" fails under pipefail when grep stops early.
+  page=$(curl -fsS -m 5 "$SERVE_URL" 2>/dev/null) || page=""
+  if case "$page" in *'window.SETUP_MAP = {'*) true ;; *) false ;; esac; then
+    [ -e "$STATE/serve.down" ] && mv "$STATE/serve.down" "$STATE/serve.down.cleared"
+  else
+    level=WARN; note="$note ; page server not answering at $SERVE_URL"
+    if [ ! -e "$STATE/serve.down" ]; then
+      notify "Setup map" "The page server is not answering at $SERVE_URL, so /map is down. See $LOG"
+      : > "$STATE/serve.down"
+    fi
   fi
 fi
 
