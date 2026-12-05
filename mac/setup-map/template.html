@@ -77,7 +77,8 @@
   .step-n circle{fill:var(--sel)}
   .step-n.wait circle{fill:var(--amber)}
   .step-n text{font:700 10px system-ui,sans-serif;fill:#fff;text-anchor:middle}
-  path.conn{fill:none;stroke-width:1.6;opacity:.5;transition:opacity .15s}
+  path.conn{fill:none;stroke-width:1.6;opacity:.13;transition:opacity .15s}
+  path.conn.hl{opacity:.95;stroke-width:2.4}
   path.conn.on{opacity:1;stroke-width:2.6}
   .faded{opacity:.22;transition:opacity .15s}
   path.conn.faded{opacity:.07}
@@ -139,7 +140,14 @@
     return e;
   }
   function safeHref(u) { return /^(https:|obsidian:)/i.test(String(u || "")) ? String(u) : null; }
-  function name(id) { return (PART[id] && PART[id].name) || id; }
+  // Parts with the same name on two machines (e.g. ~/ai/notes) get their place added in links.
+  var NAMECOUNT = {};
+  parts.forEach(function (p) { NAMECOUNT[p.name] = (NAMECOUNT[p.name] || 0) + 1; });
+  function name(id) {
+    var p = PART[id]; if (!p) return id;
+    var n = p.name || id;
+    return NAMECOUNT[p.name] > 1 && PLACE[p.place] ? n + " (" + (PLACE[p.place].name || p.place) + ")" : n;
+  }
   function linkTo(id, kind) {
     var b = el("button", {type: "button", "class": "link"}, kind === "journey" ? (JOURNEY[id] || {}).name : name(id));
     b.addEventListener("click", function () { kind === "journey" ? selectJourney(id) : selectPart(id); });
@@ -209,6 +217,8 @@
             fill: "var(--k-" + (KINDS[part.kind] ? part.kind : "rule") + ")"}));
           ng.appendChild(sv("text", {x: r.x + 12, y: r.y + 17}, fit(part.name || part.id, Math.max(12, Math.floor((r.w - 20) / 6.6)))));
           ng.addEventListener("click", function () { selectPart(part.id); });
+          ng.addEventListener("mouseenter", function () { hover(part.id, true); });
+          ng.addEventListener("mouseleave", function () { hover(part.id, false); });
           ng.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectPart(part.id); } });
           gNodes.appendChild(ng);
           nodeEls[part.id] = ng;
@@ -254,6 +264,13 @@
   }
 
   // ---------- highlighting ----------
+  // Lines are faint until a part is hovered or selected, or a journey is picked: all of them
+  // at once is too dense to read.
+  function hover(id, on) {
+    conns.forEach(function (c) {
+      if ((c.from === id || c.to === id) && connEls[c.id]) connEls[c.id].classList.toggle("hl", on);
+    });
+  }
   function highlight(partIds, connIds, waitIds) {
     var on = {}, con = {}, wait = {};
     (partIds || []).forEach(function (id) { on[id] = 1; });
@@ -282,7 +299,7 @@
     gBadges.appendChild(g);
   }
   function setPressed(jid) {
-    document.querySelectorAll("#journeys .chip").forEach(function (b) {
+    document.querySelectorAll("#journeys .chip[data-id]").forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-id") === jid ? "true" : "false");
     });
   }
@@ -381,7 +398,7 @@
   function overview() {
     resetPanel();
     panel.appendChild(el("h2", null, "How to read this map"));
-    panel.appendChild(el("p", null, "Boxes are places: your machines on the tailnet and the cloud services. Inside each are the parts that run or live there. Lines show what feeds what."));
+    panel.appendChild(el("p", null, "Boxes are places: your machines on the tailnet and the cloud services. Inside each are the parts that run or live there. Lines show what feeds what; they stay faint until you point at a part."));
     panel.appendChild(el("p", null, "Click a part for what it is, what it connects to and its runbook. Pick a journey above to trace a workflow step by step and see where it lands."));
     var stores = parts.filter(function (p) { return p.kind === "store"; });
     if (stores.length) section("Where things go", list(stores.map(function (p) { return [linkTo(p.id), el("span", {"class": "muted"}, " · " + ((PLACE[p.place] || {}).name || ""))]; })));
