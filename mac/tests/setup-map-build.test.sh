@@ -30,6 +30,15 @@ setup() {
     SM_STATE="$T/state" SM_LOG="$T/build.log" SM_NOTIFY="$T/notify.sh" SM_HOME="$T/home"
   export SM_TEMPLATE="$HERE/../setup-map/template.html"
   export SM_SERVE_URL=""   # page-server check off, except in the tests that turn it on
+  export SM_SYSTEM_SCRIPT=""   # System Map stage off, except in the tests that turn it on
+}
+
+# stub_system FRAGMENT RC: a stand-in for system-map-build.sh that prints FRAGMENT, exits RC and
+# saves what it was given in $T/stub.args and $T/stub.setup.json
+stub_system() {
+  printf '#!/bin/bash\necho "$*" > "%s/stub.args"\ncat "$SY_SETUP_JSON" > "%s/stub.setup.json" 2>/dev/null\necho "%s"\nexit %s\n' \
+    "$T" "$T" "$1" "$2" > "$T/stub.sh"
+  export SM_SYSTEM_SCRIPT="$T/stub.sh"
 }
 
 run() { /bin/bash "$SCRIPT" "$@" >/dev/null 2>&1; }
@@ -317,6 +326,88 @@ test_serve_check_needs_page_content() {
   check "wrong content warns" has "$(last_line)" "page server not answering"
 }
 
+# ---------- System Map stage ----------
+
+test_system_stage_fragment_appended() {
+  stub_system "system rebuilt nodes=1 edges=0 offmap=0 checks=0" 0
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "fragment appended" has "$(last_line)" "OK rebuilt parts=3 journeys=1 unmapped=0 missing=0 ; system rebuilt nodes=1"
+}
+
+test_system_warn_makes_warn() {
+  stub_system "system skipped (no inventory)" 3
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "WARN" has "$(last_line)" "WARN rebuilt" && check "reason" has "$(last_line)" "; system skipped (no inventory)"
+}
+
+test_system_fail_makes_fail_but_setup_swaps() {
+  stub_system "system FAIL duplicate id x (old page kept)" 1
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 &&
+  check "FAIL line" has "$(last_line)" "FAIL rebuilt parts=3" &&
+  check "system reason" has "$(last_line)" "; system FAIL duplicate id x" &&
+  check "setup page built" test -s "$T/site/index.html"
+}
+
+test_setup_fail_still_runs_system() {
+  stub_system "system rebuilt nodes=1 edges=0 offmap=0 checks=0" 0
+  yq -i '.connections[0].to = "nope"' "$T/inv.yaml"
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 &&
+  check "setup reason first" has "$(last_line)" "FAIL invalid inventory" &&
+  check "system part" has "$(last_line)" "; system rebuilt nodes=1"
+}
+
+test_setup_fail_notice_not_repeated_with_system_part() {
+  stub_system "system rebuilt nodes=1 edges=0 offmap=0 checks=0" 0
+  yq -i '.connections[0].to = "nope"' "$T/inv.yaml"
+  run; run
+  check "one notice" eq "$(notices)" 1
+}
+
+test_setup_json_passed() {
+  stub_system "system rebuilt nodes=1 edges=0 offmap=0 checks=0" 0
+  run
+  check "setup json given" has "$(cat "$T/stub.setup.json" 2>/dev/null)" '"agent-one"'
+}
+
+test_force_passed_to_system() {
+  stub_system "system rebuilt nodes=1 edges=0 offmap=0 checks=0" 0
+  run --force
+  check "--force passed" eq "$(cat "$T/stub.args")" "--force"
+}
+
+test_system_no_output_is_fail() {
+  stub_system "" 0
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 && check "named" has "$(last_line)" "; system FAIL no output"
+}
+
+test_real_system_stage_end_to_end() {
+  # the real system-map-build.sh with its made-up fixture, built beside the Setup Map
+  cp "$HERE/fixtures/system-map.sample.yaml" "$T/sys.yaml"
+  yq -i '.nodes[0].covers = ["agent-one"] | .not_shown = ["store-rnd", "store-cloud"]' "$T/sys.yaml"
+  mkdir -p "$T/sysvault" "$T/home/ai/notes/health"
+  printf '%s OK fine\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" > "$T/home/ai/notes/health/job-a-host1.log"
+  yq -i '.ignore += ["log:job-a-host1"]' "$T/inv.yaml"   # the Setup Map's drift check sees the log too
+  export SM_SYSTEM_SCRIPT="$HERE/../scripts/system-map-build.sh" SY_INVENTORY="$T/sys.yaml" \
+    SY_SITE="$T/site/system" SY_STATE="$T/state/system" SY_VAULT_COPY="$T/sysvault/system-map.html" \
+    SY_HOME="$T/home" SY_TEMPLATE="$HERE/../setup-map/system-template.html"
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "both in one line" has "$(last_line)" "OK rebuilt parts=3 journeys=1 unmapped=0 missing=0 ; system rebuilt nodes=2 edges=2 offmap=0 checks=0" &&
+  check "system page" test -s "$T/site/system/index.html" &&
+  check "system vault copy" test -s "$T/sysvault/system-map.html"
+}
+
+test_page_links_to_system_map() {
+  run
+  check "system map link" has "$(page)" 'id="systemLink"' &&
+  check "vault copy target" has "$(page)" '"system-map.html"'
+}
+
 TESTS="test_builds_page_from_valid_inventory test_unchanged_inputs_skip_rebuild test_force_rebuilds
 test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fails
 test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
@@ -327,7 +418,11 @@ test_lands_in_must_be_list test_match_must_be_list test_backup_to_must_be_list
 test_unmapped_launchd_agent test_unmapped_notice_only_on_rise test_ignore_list_suppresses
 test_missing_part_reported test_log_key_strips_known_host test_deployed_key_from_status test_obsidian_dirs
 test_deployed_key_single_space test_serve_check_ok_when_page_answers test_serve_check_warns_when_down
-test_serve_down_notice_once test_serve_check_needs_page_content test_serve_check_large_page_ok"
+test_serve_down_notice_once test_serve_check_needs_page_content test_serve_check_large_page_ok
+test_system_stage_fragment_appended test_system_warn_makes_warn test_system_fail_makes_fail_but_setup_swaps
+test_setup_fail_still_runs_system test_setup_fail_notice_not_repeated_with_system_part test_setup_json_passed
+test_force_passed_to_system test_system_no_output_is_fail
+test_real_system_stage_end_to_end test_page_links_to_system_map"
 
 for t in $TESTS; do
   setup

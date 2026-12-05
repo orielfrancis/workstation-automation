@@ -11,6 +11,8 @@
 #   3. puts the data into the page template and checks the result,
 #   4. only then swaps it in (the previous page is kept as index.prev.html) and copies it into
 #      the AI-Vault for offline reading.
+#   5. then runs system-map-build.sh, which builds the System Map page the same way, and adds
+#      its result to this run's log line (an error in one map never blocks the other).
 # If any check fails the old page stays live. Nothing outside its own output folders is changed.
 # It rebuilds only when the inventory, template or drift result changed (--force always does).
 #
@@ -28,7 +30,8 @@
 #          unmapped things goes up, and when the page server stops answering (once per outage).
 # Test overrides: SM_INVENTORY, SM_TEMPLATE, SM_SITE, SM_VAULT_COPY, SM_STATE, SM_LOG,
 #          SM_NOTIFY (command called with TITLE MESSAGE), SM_HOME (root of the drift sources),
-#          SM_SERVE_URL (page-server address to check; empty skips the check).
+#          SM_SERVE_URL (page-server address to check; empty skips the check),
+#          SM_SYSTEM_SCRIPT (the System Map build; empty skips it).
 #          Tests: mac/tests/setup-map-build.test.sh
 # Exit:    0 on OK and WARN, 1 on FAIL.
 # macOS system bash 3.2: no mapfile, no associative arrays.
@@ -47,8 +50,9 @@ LOG="${SM_LOG:-$HOME/ai/notes/health/setup-map-$(hostname -s).log}"
 NOTIFY="${SM_NOTIFY:-notify_osascript}"
 SHOME="${SM_HOME:-$HOME}"
 SERVE_URL="${SM_SERVE_URL-http://127.0.0.1:8787/}"   # set it empty to skip the page-server check
-FORCE=0
-[ "${1:-}" = "--force" ] && FORCE=1
+SYSTEM_SCRIPT="${SM_SYSTEM_SCRIPT-$HERE/system-map-build.sh}"   # empty skips the System Map stage
+FORCE=0; FORCE_ARG=""
+[ "${1:-}" = "--force" ] && { FORCE=1; FORCE_ARG="--force"; }
 mkdir -p "$(dirname "$LOG")"
 
 log() { printf '%s %s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$1" >> "$LOG"; }
@@ -57,11 +61,27 @@ notify_osascript() {
     -e 'end run' "$1" "$2" >/dev/null 2>&1 || true
 }
 notify() { "$NOTIFY" "$1" "$2" >/dev/null 2>&1 || true; }
+# system_stage: build the System Map once per run (system-map-build.sh, which swaps its own page).
+# Sets SYS_NOTE (" ; <its log fragment>") and SYS_RC (0 OK, 3 WARN, 1 FAIL).
+SYS_DONE=0; SYS_NOTE=""; SYS_RC=0
+system_stage() {
+  local frag
+  [ "$SYS_DONE" -eq 1 ] && return 0
+  SYS_DONE=1
+  [ -n "$SYSTEM_SCRIPT" ] || return 0
+  frag=$(SY_SETUP_JSON="$STATE/setup-inventory.json" /bin/bash "$SYSTEM_SCRIPT" ${FORCE_ARG:+"$FORCE_ARG"} 2>/dev/null)
+  SYS_RC=$?
+  frag=$(printf '%s\n' "$frag" | head -n 1)
+  case "$SYS_RC" in 0|3) ;; *) SYS_RC=1 ;; esac
+  [ -n "$frag" ] || { frag="system FAIL no output (exit $SYS_RC)"; SYS_RC=1; }
+  SYS_NOTE=" ; $frag"
+}
 fail() {  # fail REASON: log, notify unless the previous run failed the same way, exit 1
   local prev
   prev=$(tail -n 1 "$LOG" 2>/dev/null | cut -d' ' -f2-)
-  log "FAIL $1"
-  [ "$prev" = "FAIL $1" ] || notify "Setup map build failed" "$1. The old page stays live. See $LOG"
+  system_stage
+  log "FAIL $1$SYS_NOTE"
+  case "$prev" in "FAIL $1"|"FAIL $1 ; "*) ;; *) notify "Setup map build failed" "$1. The old page stays live. See $LOG" ;; esac
   exit 1
 }
 
@@ -166,6 +186,7 @@ docs=$(printf '%s\n' "$json" | grep -c .)
 [ "$docs" -eq 1 ] || fail "invalid inventory: more than one YAML document ($docs), or none (a stray --- line?)"
 problem=$(printf '%s' "$json" | jq -r "$VALIDATE" 2>&1) || fail "invalid inventory: could not be read as data"
 [ -z "$problem" ] || fail "invalid inventory: $problem"
+printf '%s\n' "$json" > "$STATE/setup-inventory.json"   # for the System Map's cross-check
 
 # ---------- 2. Drift check ----------
 drift=$(drift_json "$json") || fail "drift check failed"
@@ -243,5 +264,13 @@ if [ -n "$SERVE_URL" ]; then
   fi
 fi
 
-log "$level $action $counts$note"
+# ---------- 6. The System Map (same run, its own page) ----------
+system_stage
+case "$SYS_RC" in
+  1) level=FAIL ;;
+  3) [ "$level" = OK ] && level=WARN ;;
+esac
+
+log "$level $action $counts$note$SYS_NOTE"
+[ "$level" = FAIL ] && exit 1
 exit 0
