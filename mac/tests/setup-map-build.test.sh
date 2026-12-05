@@ -152,6 +152,51 @@ test_unknown_connection_type_fails() {
   check "FAIL type" has "$(last_line)" "FAIL invalid inventory: connection c1: unknown type teleport"
 }
 
+# ---------- Final review: clear reasons for shape mistakes ----------
+
+test_extra_yaml_document_named() {
+  printf -- '---\nfoo: 1\n' >> "$T/inv.yaml"
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 &&
+  check "FAIL names it" has "$(last_line)" "FAIL invalid inventory: more than one YAML document"
+}
+
+test_trailing_document_marker_ok() {
+  printf -- '---\n' >> "$T/inv.yaml"
+  run
+  check "OK rebuilt" has "$(last_line)" "OK rebuilt"
+}
+
+test_id_with_space_named() {
+  yq -i '.parts[0].id = "agent one"' "$T/inv.yaml"
+  run
+  check "FAIL names the id" has "$(last_line)" 'FAIL invalid inventory: bad id "agent one"'
+}
+
+test_numeric_id_named() {
+  yq -i '.parts[0].id = 42' "$T/inv.yaml"
+  run
+  check "FAIL names the id" has "$(last_line)" 'FAIL invalid inventory: bad id 42'
+}
+
+test_lands_in_must_be_list() {
+  yq -i '.journeys[0].lands_in = "store-rnd"' "$T/inv.yaml"
+  run
+  check "FAIL shape" has "$(last_line)" "FAIL invalid inventory: journey j1: lands_in must be a list"
+}
+
+test_match_must_be_list() {
+  yq -i '.parts[1].match = "log:notes-sync"' "$T/inv.yaml"
+  run
+  check "FAIL shape" has "$(last_line)" "FAIL invalid inventory: part store-rnd: match must be a list"
+}
+
+test_backup_to_must_be_list() {
+  yq -i '.parts[1].backup_to = "store-cloud"' "$T/inv.yaml"
+  run
+  check "FAIL shape" has "$(last_line)" "FAIL invalid inventory: part store-rnd: backup_to must be a list"
+}
+
 # ---------- Task 2: drift check ----------
 
 agent() { : > "$T/home/Library/LaunchAgents/$1.plist"; }
@@ -223,6 +268,8 @@ test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fai
 test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
 test_script_tag_in_text_is_escaped test_missing_vault_dir_warns test_one_line_per_run
 test_rule_connection_type_accepted test_unknown_connection_type_fails
+test_extra_yaml_document_named test_trailing_document_marker_ok test_id_with_space_named test_numeric_id_named
+test_lands_in_must_be_list test_match_must_be_list test_backup_to_must_be_list
 test_unmapped_launchd_agent test_unmapped_notice_only_on_rise test_ignore_list_suppresses
 test_missing_part_reported test_log_key_strips_known_host test_deployed_key_from_status test_obsidian_dirs"
 

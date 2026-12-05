@@ -31,6 +31,7 @@
 # macOS system bash 3.2: no mapfile, no associative arrays.
 
 set -u
+set -o pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -63,35 +64,46 @@ fail() {  # fail REASON: log, notify unless the previous run failed the same way
 # One jq program that prints the first problem in the inventory, or nothing.
 VALIDATE='
 def has_in($l): . as $x | $l | any(. == $x);
+def arr(f): (f // []) | if type == "array" then .[] else empty end;
+def notlist(f): (f != null) and ((f | type) != "array");
 . as $r
-| if ($r | type) != "object" then "the file is not a map of sections" else
-  ($r.zones // [] | map(.id)) as $zones
-  | ($r.places // [] | map(.id)) as $places
-  | ($r.parts // [] | map(.id)) as $parts
-  | ($r.connections // [] | map(.id)) as $conns
-  | ($zones + $places + $parts + $conns + ($r.journeys // [] | map(.id))) as $ids
+| if ($r | type) != "object" then "the file is not a map of sections (zones, places, parts, ...)" else
+  [ ("zones","places","parts","connections","journeys","ignore") as $k
+      | select(notlist($r[$k])) | "section \($k) must be a list" ] as $sections
+  | if ($sections | length) > 0 then $sections[0] else
+  ([arr($r.zones)] | map(.id)) as $zones
+  | ([arr($r.places)] | map(.id)) as $places
+  | ([arr($r.parts)] | map(.id)) as $parts
+  | ([arr($r.connections)] | map(.id)) as $conns
+  | ($zones + $places + $parts + $conns + ([arr($r.journeys)] | map(.id))) as $ids
   | [
       ($ids | map(select(. == null or . == "")) | if length > 0 then "an entry has no id" else empty end),
+      ($ids[] | select(. != null and . != "") | select((type != "string") or (test("^[A-Za-z0-9._-]+$") | not))
+        | "bad id \(tojson): use only letters, digits, dots, dashes and underscores"),
       ($ids | map(select(. != null)) | group_by(.) | map(select(length > 1) | .[0]) | .[] | "duplicate id \(.)"),
-      ($r.places // [] | .[] | select(.zone | has_in($zones) | not) | "place \(.id): unknown zone \(.zone)"),
-      ($r.parts // [] | .[] | select(.place | has_in($places) | not) | "part \(.id): unknown place \(.place)"),
-      ($r.parts // [] | .[] | select(.kind | has_in(["agent","store","automation","service","rule"]) | not)
+      (arr($r.parts) | select(notlist(.match)) | "part \(.id): match must be a list"),
+      (arr($r.parts) | select(notlist(.backup_to)) | "part \(.id): backup_to must be a list"),
+      (arr($r.journeys) | select(notlist(.lands_in)) | "journey \(.id): lands_in must be a list"),
+      (arr($r.journeys) | select(notlist(.steps)) | "journey \(.id): steps must be a list"),
+      (arr($r.places) | select(.zone | has_in($zones) | not) | "place \(.id): unknown zone \(.zone)"),
+      (arr($r.parts) | select(.place | has_in($places) | not) | "part \(.id): unknown place \(.place)"),
+      (arr($r.parts) | select(.kind | has_in(["agent","store","automation","service","rule"]) | not)
         | "part \(.id): unknown kind \(.kind)"),
-      ($r.parts // [] | .[] | . as $p | (.backup_to // [])[] | select(has_in($parts) | not)
+      (arr($r.parts) | . as $p | arr(.backup_to) | select(has_in($parts) | not)
         | "part \($p.id): backup_to unknown part \(.)"),
-      ($r.connections // [] | .[] | . as $c | (.from, .to) | select(has_in($parts) | not)
+      (arr($r.connections) | . as $c | (.from, .to) | select(has_in($parts) | not)
         | "connection \($c.id): unknown part \(.)"),
-      ($r.connections // [] | .[] | select(.type | has_in(["sync","ai","backup","git","message","publish","deploy","rule"]) | not)
+      (arr($r.connections) | select(.type | has_in(["sync","ai","backup","git","message","publish","deploy","rule"]) | not)
         | "connection \(.id): unknown type \(.type)"),
-      ($r.journeys // [] | .[] | select((.lands_in // []) | length == 0) | "journey \(.id) has no lands_in"),
-      ($r.journeys // [] | .[] | . as $j | (.lands_in // [])[] | select(has_in($parts) | not)
+      (arr($r.journeys) | select(.lands_in == null or .lands_in == []) | "journey \(.id) has no lands_in"),
+      (arr($r.journeys) | . as $j | arr(.lands_in) | select(has_in($parts) | not)
         | "journey \($j.id): lands_in unknown part \(.)"),
-      ($r.journeys // [] | .[] | . as $j | (.steps // [])[] | select(.part != null and (.part | has_in($parts) | not))
+      (arr($r.journeys) | . as $j | arr(.steps) | select(.part != null and (.part | has_in($parts) | not))
         | "journey \($j.id): step with unknown part \(.part)"),
-      ($r.journeys // [] | .[] | . as $j | (.steps // [])[] | select(.via != null and (.via | has_in($conns) | not))
+      (arr($r.journeys) | . as $j | arr(.steps) | select(.via != null and (.via | has_in($conns) | not))
         | "journey \($j.id): step with unknown connection \(.via)")
     ] | .[0] // empty
-  end'
+  end end'
 
 # drift_keys HOSTNAME...: print, sorted, what this machine shows (read-only):
 #   launchd:<label>   ~/Library/LaunchAgents/com.oriel.*.plist
@@ -141,9 +153,12 @@ drift_json() {
 command -v yq >/dev/null && command -v jq >/dev/null || fail "yq or jq is missing (brew install yq jq)"
 mkdir -p "$SITE" "$STATE" || fail "cannot create $SITE or $STATE"
 
-if ! json=$(yq -o=json '.' "$INV" 2>&1); then
-  fail "yaml: $(printf '%s\n' "$json" | grep -m 1 -v '^$' | cut -c1-160)"
+# One compact JSON line per YAML document; empty documents (a trailing ---) are dropped.
+if ! json=$(yq -o=json -I=0 'select(. != null)' "$INV" 2>"$STATE/yq.err"); then
+  fail "yaml: $(grep -m 1 -v '^$' "$STATE/yq.err" | sed "s#$INV#the inventory#" | cut -c1-200)"
 fi
+docs=$(printf '%s\n' "$json" | grep -c .)
+[ "$docs" -eq 1 ] || fail "invalid inventory: more than one YAML document ($docs), or none (a stray --- line?)"
 problem=$(printf '%s' "$json" | jq -r "$VALIDATE" 2>&1) || fail "invalid inventory: could not be read as data"
 [ -z "$problem" ] || fail "invalid inventory: $problem"
 
@@ -184,9 +199,9 @@ else
   [ "$size" -ge 1024 ] && [ "$size" -le 5242880 ] || fail "built page has an odd size ($size bytes)"
   grep -q 'window.SETUP_MAP = {' "$tmp" || fail "built page has no data"
   grep -q '</html>' "$tmp" || fail "built page is cut short (no </html>)"
-  for id in $(printf '%s' "$json" | jq -r '.parts // [] | .[].id'); do
+  while IFS= read -r id; do
     grep -qF "\"$id\"" "$tmp" || fail "built page is missing part $id"
-  done
+  done < <(printf '%s' "$json" | jq -r '.parts // [] | .[].id')
 
   if [ -f "$SITE/index.html" ]; then
     cp -p "$SITE/index.html" "$SITE/index.prev.html" || fail "could not keep the previous page"
