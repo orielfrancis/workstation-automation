@@ -1,10 +1,423 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Setup Map</title></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup Map</title>
+<!--
+  Setup Map page template (generic renderer, no data). setup-map-build.sh replaces the data
+  placeholder line in the first script below with window.SETUP_MAP = {generated, inventory, drift}.
+  Self-contained on purpose: no web fonts, no CDNs, works offline and over the tailnet.
+  All inventory text is inserted with textContent, never as HTML.
+-->
+<style>
+  :root{
+    --bg:#f6f5f1; --surface:#fff; --surface2:#efede7; --ink:#1d1f23; --muted:#5d6370; --line:#d6d3cb;
+    --zone-lab:#f1edff; --zone-lab-line:#a78bfa; --zone-other:#f3f0e8; --zone-other-line:#c9bfa6;
+    --place:#ffffff; --place-line:#9aa1ad; --part:#f8f8f6; --part-line:#c9cdd4;
+    --sync:#15803d; --ai:#2563eb; --backup:#b45309; --git:#475569; --message:#9333ea; --publish:#0f766e; --deploy:#c2410c;
+    --amber:#b45309; --amber-bg:#fff7e6; --sel:#2563eb; --sel-bg:#e8f0fe;
+    --k-agent:#2563eb; --k-store:#0f766e; --k-automation:#c2410c; --k-service:#9333ea; --k-rule:#64748b;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14161a; --surface:#1c1f25; --surface2:#23272e; --ink:#e8e9ec; --muted:#a0a6b2; --line:#343a44;
+      --zone-lab:#211c33; --zone-lab-line:#7c6bc4; --zone-other:#221f19; --zone-other-line:#5d5546;
+      --place:#1f232a; --place-line:#4b5260; --part:#262a31; --part-line:#3d434e;
+      --sync:#4ade80; --ai:#60a5fa; --backup:#fbbf24; --git:#a5b4c8; --message:#c084fc; --publish:#2dd4bf; --deploy:#fb923c;
+      --amber:#fbbf24; --amber-bg:#3a2f12; --sel:#60a5fa; --sel-bg:#1e2a40;
+      --k-agent:#60a5fa; --k-store:#2dd4bf; --k-automation:#fb923c; --k-service:#c084fc; --k-rule:#94a3b8;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+  code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface2);padding:1px 5px;border-radius:4px;word-break:break-all}
+  header{max-width:1600px;margin:0 auto;padding:18px 22px 6px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline}
+  h1{font-size:22px;margin:0}
+  .meta{color:var(--muted);font-size:13px}
+  .badge{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 10px;font:500 13px system-ui,sans-serif;cursor:pointer}
+  .badge.warn{border-color:var(--amber);color:var(--amber);background:var(--amber-bg)}
+  .journeys{max-width:1600px;margin:0 auto;padding:6px 22px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .journeys .lbl{color:var(--muted);font-size:13px;margin-right:2px}
+  .chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 12px;font:500 13px system-ui,sans-serif;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--sel);border-color:var(--sel);color:#fff}
+  .layout{max-width:1600px;margin:0 auto;padding:0 22px 28px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+  .mapcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
+  svg.map{width:100%;height:auto;display:block}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  .panel h2{font-size:18px;margin:0 0 2px}
+  .panel h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 6px}
+  .panel .sub{color:var(--muted);font-size:13px;margin-bottom:8px}
+  .panel ul,.panel ol{margin:0;padding-left:20px}
+  .panel li{margin:3px 0}
+  .tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;margin-left:6px;border:1px dashed var(--muted);color:var(--muted)}
+  .link{background:none;border:0;padding:0;color:var(--sel);cursor:pointer;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:2px}
+  a{color:var(--sel)}
+  li.wait{color:var(--amber)}
+  li.wait::marker{font-weight:700}
+  .waits{font-size:12px;font-weight:600;color:var(--amber);border:1px solid var(--amber);border-radius:6px;padding:0 5px;margin-left:4px}
+  .lands{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sel-bg)}
+  .muted{color:var(--muted)}
+  .legend{max-width:1600px;margin:0 auto;padding:0 22px 28px;display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--muted);font-size:13px}
+  .legend span.sw{display:inline-block;width:20px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+  .legend .dash{display:inline-block;width:20px;height:12px;border:1.5px dashed var(--muted);border-radius:3px;vertical-align:middle;margin-right:6px}
+  /* SVG */
+  .zone rect{stroke-width:1.2}
+  .zone text{font:600 13px system-ui,sans-serif}
+  .place>rect{fill:var(--place);stroke:var(--place-line);stroke-width:1.2}
+  .place>text{font:700 13px system-ui,sans-serif;fill:var(--ink)}
+  .place>text.note{font:400 11px system-ui,sans-serif;fill:var(--muted)}
+  .part{cursor:pointer;outline:none}
+  .part rect.body{fill:var(--part);stroke:var(--part-line);stroke-width:1}
+  .part.unverified rect.body{stroke-dasharray:4 3;stroke:var(--muted)}
+  .part text{font:12px system-ui,sans-serif;fill:var(--ink);pointer-events:none}
+  .part:hover rect.body,.part:focus rect.body{stroke:var(--sel);stroke-width:1.8}
+  .part.on rect.body{fill:var(--sel-bg);stroke:var(--sel);stroke-width:2}
+  .part.wait rect.body{fill:var(--amber-bg);stroke:var(--amber);stroke-width:2}
+  .step-n circle{fill:var(--sel)}
+  .step-n.wait circle{fill:var(--amber)}
+  .step-n text{font:700 10px system-ui,sans-serif;fill:#fff;text-anchor:middle}
+  path.conn{fill:none;stroke-width:1.6;opacity:.5;transition:opacity .15s}
+  path.conn.on{opacity:1;stroke-width:2.6}
+  .faded{opacity:.22;transition:opacity .15s}
+  path.conn.faded{opacity:.07}
+  @media (max-width:700px){
+    .layout{grid-template-columns:1fr;padding:0 12px 20px}
+    .mapcard{display:none}
+    .panel{position:static;max-height:none}
+    header,.journeys{padding-left:12px;padding-right:12px}
+    .legend{display:none}
+  }
+  @media (min-width:701px) and (max-width:1180px){ .layout{grid-template-columns:1fr} .panel{position:static;max-height:none} }
+</style>
+</head>
 <body>
-<div id="app"></div>
+<header>
+  <h1>Setup Map</h1>
+  <span class="meta" id="updated"></span>
+  <button class="badge" id="driftBadge" type="button"></button>
+  <button class="badge" id="homeBtn" type="button">Overview</button>
+</header>
+<nav class="journeys" id="journeys" aria-label="Journeys"><span class="lbl">Journeys:</span></nav>
+<main class="layout">
+  <div class="mapcard"><svg class="map" id="map" role="img" aria-label="Map of places and connections"></svg></div>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</main>
+<div class="legend" id="legend"></div>
 <script>
 /*__SETUP_MAP_DATA__*/
+</script>
+<script>
+(function () {
+  "use strict";
+  var D = window.SETUP_MAP || {inventory: {}, drift: {unmapped: [], missing: []}};
+  var inv = D.inventory || {};
+  var zones = inv.zones || [], places = inv.places || [], parts = inv.parts || [];
+  var conns = inv.connections || [], journeys = inv.journeys || [];
+  var drift = D.drift || {unmapped: [], missing: []};
+  var TYPES = {sync: "Sync / copy", ai: "AI / model call", backup: "Backup", git: "Git push / pull",
+               message: "Message", publish: "Writes notes", deploy: "Deploy"};
+  var KINDS = {agent: "Agent", store: "Store (where things land)", automation: "Automation",
+               service: "Service", rule: "Rule / instructions"};
+  var SVGNS = "http://www.w3.org/2000/svg";
+
+  function byId(list) { var m = {}; list.forEach(function (x) { m[x.id] = x; }); return m; }
+  var PLACE = byId(places), PART = byId(parts), CONN = byId(conns), JOURNEY = byId(journeys);
+
+  // ---------- small DOM helpers (text only, never HTML) ----------
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function sv(tag, attrs, text) {
+    var e = document.createElementNS(SVGNS, tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function safeHref(u) { return /^(https:|obsidian:)/i.test(String(u || "")) ? String(u) : null; }
+  function name(id) { return (PART[id] && PART[id].name) || id; }
+  function linkTo(id, kind) {
+    var b = el("button", {type: "button", "class": "link"}, kind === "journey" ? (JOURNEY[id] || {}).name : name(id));
+    b.addEventListener("click", function () { kind === "journey" ? selectJourney(id) : selectPart(id); });
+    return b;
+  }
+  function fit(text, max) { text = String(text); return text.length > max ? text.slice(0, max - 1) + "…" : text; }
+
+  // ---------- header ----------
+  (function () {
+    var g = String(D.generated || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2");
+    var t = new Date(g);
+    document.getElementById("updated").textContent = isNaN(t) ? "" :
+      "Updated " + t.toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
+    var b = document.getElementById("driftBadge");
+    var nu = (drift.unmapped || []).length, nm = (drift.missing || []).length;
+    b.textContent = "Unmapped: " + nu + (nm ? " · Missing: " + nm : "");
+    if (nu || nm) b.className = "badge warn";
+    b.addEventListener("click", showDrift);
+    document.getElementById("homeBtn").addEventListener("click", clearAll);
+  })();
+
+  // ---------- layout ----------
+  var W = 1000, PAD = 16, GAP = 14, PART_H = 26, PART_GAP = 5, PLACE_HEAD = 40;
+  var pos = {};      // part id -> {x, y, w, h}
+  var svg = document.getElementById("map");
+  var gConns = sv("g"), gNodes = sv("g"), gBadges = sv("g");
+  var nodeEls = {}, connEls = {};
+
+  function layout() {
+    var y = PAD;
+    var zoneG = sv("g");
+    zones.forEach(function (z, zi) {
+      var zp = places.filter(function (p) { return p.zone === z.id; });
+      var cols = Math.max(1, Math.min(zp.length, zp.length > 4 ? Math.ceil(zp.length / 2) : 4));
+      var pw = (W - 2 * PAD - 2 * 14 - GAP * (cols - 1)) / cols;
+      var top = y, rowY = y + 32, rowH = 0, inner = [];
+      zp.forEach(function (p, i) {
+        var col = i % cols;
+        if (col === 0 && i > 0) { rowY += rowH + GAP; rowH = 0; }
+        var pp = parts.filter(function (x) { return x.place === p.id; });
+        var h = PLACE_HEAD + Math.max(1, pp.length) * (PART_H + PART_GAP) + 6;
+        rowH = Math.max(rowH, h);
+        inner.push({p: p, pp: pp, x: PAD + 14 + col * (pw + GAP), y: rowY, w: pw, h: h});
+      });
+      var bottom = rowY + rowH + 14;
+      var lab = zi === 0;
+      var zg = sv("g", {"class": "zone"});
+      zg.appendChild(sv("rect", {x: PAD, y: top, width: W - 2 * PAD, height: bottom - top, rx: 14,
+        fill: lab ? "var(--zone-lab)" : "var(--zone-other)", stroke: lab ? "var(--zone-lab-line)" : "var(--zone-other-line)",
+        "stroke-dasharray": lab ? "5 4" : ""}));
+      zg.appendChild(sv("text", {x: PAD + 14, y: top + 21, fill: "var(--muted)"}, z.name || z.id));
+      zoneG.appendChild(zg);
+      inner.forEach(function (b) {
+        var g = sv("g", {"class": "place"});
+        g.appendChild(sv("rect", {x: b.x, y: b.y, width: b.w, height: b.h, rx: 10}));
+        g.appendChild(sv("text", {x: b.x + 10, y: b.y + 19}, fit(b.p.name || b.p.id, 34)));
+        if (b.p.note) g.appendChild(sv("text", {"class": "note", x: b.x + 10, y: b.y + 33}, fit(b.p.note, 44)));
+        zoneG.appendChild(g);
+        b.pp.forEach(function (part, k) {
+          var r = {x: b.x + 8, y: b.y + PLACE_HEAD + k * (PART_H + PART_GAP), w: b.w - 16, h: PART_H};
+          pos[part.id] = r;
+          var ng = sv("g", {"class": "part" + (part.confidence === "unverified" ? " unverified" : ""),
+            tabindex: "0", role: "button", "data-id": part.id});
+          ng.appendChild(sv("title", null, (part.name || part.id) + (part.what ? " — " + part.what : "")));
+          ng.appendChild(sv("rect", {"class": "body", x: r.x, y: r.y, width: r.w, height: r.h, rx: 6}));
+          ng.appendChild(sv("rect", {x: r.x, y: r.y + 4, width: 4, height: r.h - 8, rx: 2,
+            fill: "var(--k-" + (KINDS[part.kind] ? part.kind : "rule") + ")"}));
+          ng.appendChild(sv("text", {x: r.x + 12, y: r.y + 17}, fit(part.name || part.id, Math.max(12, Math.floor((r.w - 20) / 6.6)))));
+          ng.addEventListener("click", function () { selectPart(part.id); });
+          ng.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectPart(part.id); } });
+          gNodes.appendChild(ng);
+          nodeEls[part.id] = ng;
+        });
+      });
+      y = bottom + GAP;
+    });
+    var defs = sv("defs");
+    Object.keys(TYPES).forEach(function (t) {
+      var m = sv("marker", {id: "arrow-" + t, viewBox: "0 0 10 10", refX: "9", refY: "5",
+        markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse"});
+      m.appendChild(sv("path", {d: "M0,0 L10,5 L0,10 z", fill: "var(--" + t + ")"}));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+    svg.appendChild(zoneG);
+    conns.forEach(drawConn);
+    svg.appendChild(gConns);
+    svg.appendChild(gNodes);
+    svg.appendChild(gBadges);
+    svg.setAttribute("viewBox", "0 0 " + W + " " + (y + PAD - GAP));
+  }
+
+  function drawConn(c) {
+    var a = pos[c.from], b = pos[c.to];
+    if (!a || !b) return;
+    var acx = a.x + a.w / 2, bcx = b.x + b.w / 2, d;
+    var ay = a.y + a.h / 2, by = b.y + b.h / 2;
+    if (Math.abs(acx - bcx) < 40) {          // same column: bow out to the right
+      var x = Math.max(a.x + a.w, b.x + b.w), bow = 26 + Math.min(60, Math.abs(by - ay) / 6);
+      d = "M" + x + "," + ay + " C" + (x + bow) + "," + ay + " " + (x + bow) + "," + by + " " + x + "," + by;
+    } else {
+      var right = bcx > acx;
+      var sx = right ? a.x + a.w : a.x, ex = right ? b.x : b.x + b.w;
+      var k = Math.max(40, Math.abs(ex - sx) / 2) * (right ? 1 : -1);
+      d = "M" + sx + "," + ay + " C" + (sx + k) + "," + ay + " " + (ex - k) + "," + by + " " + ex + "," + by;
+    }
+    var t = TYPES[c.type] ? c.type : "git";
+    var p = sv("path", {"class": "conn", d: d, stroke: "var(--" + t + ")", "marker-end": "url(#arrow-" + t + ")"});
+    p.appendChild(sv("title", null, name(c.from) + " → " + name(c.to) + (c.label ? ": " + c.label : "") + " (" + (TYPES[t]) + ")"));
+    gConns.appendChild(p);
+    connEls[c.id] = p;
+  }
+
+  // ---------- highlighting ----------
+  function highlight(partIds, connIds, waitIds) {
+    var on = {}, con = {}, wait = {};
+    (partIds || []).forEach(function (id) { on[id] = 1; });
+    (connIds || []).forEach(function (id) { con[id] = 1; });
+    (waitIds || []).forEach(function (id) { wait[id] = 1; });
+    var any = partIds && partIds.length;
+    Object.keys(nodeEls).forEach(function (id) {
+      var n = nodeEls[id];
+      n.classList.toggle("on", !!on[id] && !wait[id]);
+      n.classList.toggle("wait", !!wait[id]);
+      n.classList.toggle("faded", !!any && !on[id]);
+    });
+    Object.keys(connEls).forEach(function (id) {
+      connEls[id].classList.toggle("on", !!con[id]);
+      connEls[id].classList.toggle("faded", !!any && !con[id]);
+    });
+  }
+  function clearBadges() { while (gBadges.firstChild) gBadges.removeChild(gBadges.firstChild); }
+  function stepBadge(partId, n, wait) {
+    var r = pos[partId]; if (!r) return;
+    var count = gBadges.querySelectorAll('[data-for="' + partId + '"]').length;
+    var g = sv("g", {"class": "step-n" + (wait ? " wait" : ""), "data-for": partId});
+    var cx = r.x + r.w - 10 - count * 19, cy = r.y + r.h / 2;
+    g.appendChild(sv("circle", {cx: cx, cy: cy, r: 8.5}));
+    g.appendChild(sv("text", {x: cx, y: cy + 3.5}, n));
+    gBadges.appendChild(g);
+  }
+  function setPressed(jid) {
+    document.querySelectorAll("#journeys .chip").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-id") === jid ? "true" : "false");
+    });
+  }
+
+  // ---------- panel views ----------
+  var panel = document.getElementById("panel");
+  function resetPanel() { while (panel.firstChild) panel.removeChild(panel.firstChild); return panel; }
+  function list(items, ordered) {
+    var l = el(ordered ? "ol" : "ul");
+    items.forEach(function (it) { var li = el("li"); [].concat(it).forEach(function (x) {
+      li.appendChild(typeof x === "string" ? document.createTextNode(x) : x); }); l.appendChild(li); });
+    return l;
+  }
+  function section(title, node) { panel.appendChild(el("h3", null, title)); panel.appendChild(node); }
+
+  function selectPart(id) {
+    var p = PART[id]; if (!p) return;
+    setPressed(null); clearBadges();
+    var outs = conns.filter(function (c) { return c.from === id; });
+    var ins = conns.filter(function (c) { return c.to === id; });
+    var related = [id].concat(outs.map(function (c) { return c.to; }), ins.map(function (c) { return c.from; }), p.backup_to || []);
+    highlight(related, outs.concat(ins).map(function (c) { return c.id; }));
+    resetPanel();
+    var h = el("h2", null, p.name || p.id);
+    if (p.confidence === "unverified") h.appendChild(el("span", {"class": "tag", title: "Not yet confirmed on the machine"}, "unverified"));
+    panel.appendChild(h);
+    var place = PLACE[p.place] || {};
+    panel.appendChild(el("div", {"class": "sub"}, (KINDS[p.kind] || p.kind || "") + " · " + (place.name || p.place || "")));
+    if (p.what) panel.appendChild(el("p", null, p.what));
+    if (p.path) { var pp = el("p"); pp.appendChild(document.createTextNode("Path: ")); pp.appendChild(el("code", null, p.path)); panel.appendChild(pp); }
+    if (p.driven_by) panel.appendChild(el("p", null, "Driven by: " + p.driven_by));
+    if (p.kind === "store") {
+      var lands = journeys.filter(function (j) { return (j.lands_in || []).indexOf(id) >= 0; });
+      var box = el("div", {"class": "lands"});
+      box.appendChild(el("strong", null, "Lands here"));
+      if (!lands.length && !ins.length) box.appendChild(el("p", {"class": "muted"}, "Nothing on the map writes here."));
+      if (lands.length) box.appendChild(list(lands.map(function (j) { return [linkTo(j.id, "journey")]; })));
+      if (ins.length) box.appendChild(list(ins.map(function (c) { return [linkTo(c.from), " — " + (c.label || TYPES[c.type] || c.type)]; })));
+      panel.appendChild(box);
+    }
+    if (outs.length) section("Sends to", list(outs.map(function (c) { return [linkTo(c.to), " — " + (c.label || TYPES[c.type] || c.type)]; })));
+    if (ins.length && p.kind !== "store") section("Receives from", list(ins.map(function (c) { return [linkTo(c.from), " — " + (c.label || TYPES[c.type] || c.type)]; })));
+    if ((p.backup_to || []).length) section("Backed up to", list(p.backup_to.map(function (b) { return [linkTo(b)]; })));
+    var inJ = journeys.filter(function (j) { return (j.steps || []).some(function (s) { return s.part === id; }); });
+    if (inJ.length) section("Part of journeys", list(inJ.map(function (j) { return [linkTo(j.id, "journey")]; })));
+    var rb = p.runbook || {};
+    if (rb.path || rb.obsidian || rb.craft) {
+      var items = [];
+      var o = safeHref(rb.obsidian); if (o) items.push([el("a", {href: o}, "Open in Obsidian")]);
+      var c = safeHref(rb.craft); if (c) items.push([el("a", {href: c, target: "_blank", rel: "noopener"}, "Open in Craft")]);
+      if (rb.path) items.push([el("code", null, rb.path)]);
+      section("Runbook", list(items));
+    }
+  }
+
+  function selectJourney(jid) {
+    var j = JOURNEY[jid]; if (!j) return;
+    setPressed(jid); clearBadges();
+    var steps = j.steps || [];
+    var ids = [], cids = [], waits = [];
+    steps.forEach(function (s, i) {
+      if (s.part) { ids.push(s.part); stepBadge(s.part, i + 1, !!s.waits); if (s.waits) waits.push(s.part); }
+      if (s.via) { cids.push(s.via); var c = CONN[s.via]; if (c) ids.push(c.from, c.to); }
+    });
+    (j.lands_in || []).forEach(function (x) { ids.push(x); });
+    highlight(ids, cids, waits);
+    resetPanel();
+    panel.appendChild(el("h2", null, j.name || j.id));
+    panel.appendChild(el("div", {"class": "sub"}, steps.length + " steps. Amber steps wait for you."));
+    var ol = el("ol");
+    steps.forEach(function (s) {
+      var li = el("li", s.waits ? {"class": "wait"} : null);
+      li.appendChild(document.createTextNode(s.text || ""));
+      if (s.waits) li.appendChild(el("span", {"class": "waits"}, "waits for you"));
+      if (s.part) { li.appendChild(el("br")); li.appendChild(el("span", {"class": "muted"}, "at ")); li.appendChild(linkTo(s.part)); }
+      if (s.driven_by) { li.appendChild(el("br")); li.appendChild(el("span", {"class": "muted"}, "driven by: " + s.driven_by)); }
+      ol.appendChild(li);
+    });
+    panel.appendChild(ol);
+    var box = el("div", {"class": "lands"});
+    box.appendChild(el("strong", null, "Lands in: "));
+    (j.lands_in || []).forEach(function (x, i) { if (i) box.appendChild(document.createTextNode(", ")); box.appendChild(linkTo(x)); });
+    panel.appendChild(box);
+  }
+
+  function showDrift() {
+    setPressed(null); clearBadges(); highlight([], []);
+    resetPanel();
+    panel.appendChild(el("h2", null, "Not on the map yet"));
+    panel.appendChild(el("p", {"class": "sub"}, "Found on the machines but not described in the inventory (unmapped), or described but no longer found (missing). This means: update map/setup-map.yaml in ai-config, not that something broke."));
+    var u = drift.unmapped || [], m = drift.missing || [];
+    section("Unmapped (" + u.length + ")", u.length ? list(u.map(function (k) { return [el("code", null, k)]; })) : el("p", {"class": "muted"}, "None."));
+    section("Missing (" + m.length + ")", m.length ? list(m.map(function (x) { return [linkTo(x.part), " — expected ", el("code", null, x.key)]; })) : el("p", {"class": "muted"}, "None."));
+  }
+
+  function overview() {
+    resetPanel();
+    panel.appendChild(el("h2", null, "How to read this map"));
+    panel.appendChild(el("p", null, "Boxes are places: your machines on the tailnet and the cloud services. Inside each are the parts that run or live there. Lines show what feeds what."));
+    panel.appendChild(el("p", null, "Click a part for what it is, what it connects to and its runbook. Pick a journey above to trace a workflow step by step and see where it lands."));
+    var stores = parts.filter(function (p) { return p.kind === "store"; });
+    if (stores.length) section("Where things go", list(stores.map(function (p) { return [linkTo(p.id), el("span", {"class": "muted"}, " · " + ((PLACE[p.place] || {}).name || ""))]; })));
+    section("Journeys", list(journeys.map(function (j) { return [linkTo(j.id, "journey")]; })));
+    if (window.matchMedia && window.matchMedia("(max-width:700px)").matches) {
+      places.forEach(function (pl) {
+        var pp = parts.filter(function (p) { return p.place === pl.id; });
+        if (pp.length) section(pl.name || pl.id, list(pp.map(function (p) { return [linkTo(p.id)]; })));
+      });
+    }
+  }
+
+  function clearAll() { setPressed(null); clearBadges(); highlight([], []); overview(); }
+
+  // ---------- journeys bar, legend, start ----------
+  var bar = document.getElementById("journeys");
+  journeys.forEach(function (j) {
+    var b = el("button", {type: "button", "class": "chip", "data-id": j.id, "aria-pressed": "false"}, j.name || j.id);
+    b.addEventListener("click", function () { b.getAttribute("aria-pressed") === "true" ? clearAll() : selectJourney(j.id); });
+    bar.appendChild(b);
+  });
+  var clr = el("button", {type: "button", "class": "chip"}, "Clear");
+  clr.addEventListener("click", clearAll);
+  bar.appendChild(clr);
+
+  var legend = document.getElementById("legend");
+  Object.keys(TYPES).forEach(function (t) {
+    if (!conns.some(function (c) { return c.type === t; })) return;
+    var s = el("span"); var sw = el("span", {"class": "sw"}); sw.style.background = "var(--" + t + ")";
+    s.appendChild(sw); s.appendChild(document.createTextNode(TYPES[t])); legend.appendChild(s);
+  });
+  var un = el("span"); un.appendChild(el("span", {"class": "dash"})); un.appendChild(document.createTextNode("Unverified")); legend.appendChild(un);
+
+  layout();
+  overview();
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") clearAll(); });
+})();
 </script>
 </body>
 </html>
