@@ -27,3 +27,9 @@ deploy 755 mac/scripts/to-markdown.sh  ~/ai/sysadmin/markitdown/to-markdown.sh
 # wintermute-lab vault: hourly read-only pull with rewrite/secret/quiet alerts (launchd agent check only)
 deploy 755 mac/scripts/wintermute-vault-pull.sh  ~/ai/sysadmin/wintermute-vault/wintermute-vault-pull.sh
 check 644 mac/launchd/com.oriel.wintermute-vault-pull.plist ~/Library/LaunchAgents/com.oriel.wintermute-vault-pull.plist
+
+# Setup Map: hourly page showing how the AI stack connects, built from ai-config's map/setup-map.yaml
+# (script and page template deployed; launchd agent check only)
+deploy 755 mac/scripts/setup-map-build.sh  ~/ai/sysadmin/setup-map/setup-map-build.sh
+deploy 644 mac/setup-map/template.html     ~/ai/sysadmin/setup-map/template.html
+check 644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/com.oriel.setup-map-build.plist

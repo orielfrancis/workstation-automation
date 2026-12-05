@@ -66,6 +66,8 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   # shellcheck disable=SC2016
   run "ai-config pull, last run per machine" bash -c 'for f in "$HOME"/ai/notes/health/ai-config-pull-*.log; do [ -e "$f" ] || { echo "no logs"; break; }; echo "$(basename "$f"): $(tail -n 1 "$f")"; done'
   # shellcheck disable=SC2016
+  run "Setup map (Mac), last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/setup-map-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
+  # shellcheck disable=SC2016
   run "Claude Desktop auto-update" bash -c 'cat "$1" 2>/dev/null || echo "no status file"; echo "last runs:"; tail -n 3 "$HOME"/ai/notes/health/claude-desktop-autoupdate-*.log 2>/dev/null || echo "no log yet"' _ "$CD_STATUS"
   run "Open pull requests waiting for review (GitHub)" "$GH" api graphql -f query='{viewer{pullRequests(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:ASC}){nodes{url title createdAt}}}}' --jq '.data.viewer.pullRequests.nodes[] | "PR: \(.url) | \(.title) | opened \(.createdAt[0:10])"'
 } > "$RAW" 2>&1
