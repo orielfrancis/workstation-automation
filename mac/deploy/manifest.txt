@@ -28,9 +28,11 @@ deploy 755 mac/scripts/to-markdown.sh  ~/ai/sysadmin/markitdown/to-markdown.sh
 deploy 755 mac/scripts/wintermute-vault-pull.sh  ~/ai/sysadmin/wintermute-vault/wintermute-vault-pull.sh
 check 644 mac/launchd/com.oriel.wintermute-vault-pull.plist ~/Library/LaunchAgents/com.oriel.wintermute-vault-pull.plist
 
-# Setup Map: hourly page showing how the AI stack connects, built from ai-config's map/setup-map.yaml
+# Setup Map and System Map: hourly pages built from ai-config's map/setup-map.yaml and map/system-map.yaml
 # (script and page template deployed; the build and page-server launchd agents are check only)
 deploy 755 mac/scripts/setup-map-build.sh  ~/ai/sysadmin/setup-map/setup-map-build.sh
 deploy 644 mac/setup-map/template.html     ~/ai/sysadmin/setup-map/template.html
+deploy 755 mac/scripts/system-map-build.sh ~/ai/sysadmin/setup-map/system-map-build.sh
+deploy 644 mac/setup-map/system-template.html ~/ai/sysadmin/setup-map/system-template.html
 check 644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
 check 644 mac/launchd/com.oriel.setup-map-serve.plist ~/Library/LaunchAgents/com.oriel.setup-map-serve.plist

@@ -44,10 +44,13 @@ mac/
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
 ├── setup-map/
-│   └── template.html         Setup Map page (generic renderer; the data comes from ai-config)
+│   ├── template.html         Setup Map page (generic renderer; the data comes from ai-config)
+│   └── system-template.html  System Map page (the Nov 7 layout, data-driven; IBM Plex embedded)
 ├── tests/
 │   ├── fixtures/setup-map.sample.yaml  made-up inventory for the Setup Map tests and previews
 │   ├── setup-map-build.test.sh         tests for the Setup Map build (bash mac/tests/...)
+│   ├── system-map-build.test.sh        tests for the System Map build
+│   ├── fixtures/system-map.sample.yaml made-up inventory for the System Map tests
 │   └── wintermute-vault-pull.test.sh   tests for the vault pull (bash mac/tests/...)
 ├── launchd/
 │   ├── com.oriel.clean-to-delete.plist                 daily 10:00 cleanup of ~/ai/_to_delete
@@ -63,6 +66,7 @@ mac/
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
     ├── setup-map-build.sh    hourly: build the Setup Map page from ai-config's inventory; flag unmapped things
+    ├── system-map-build.sh   called by setup-map-build.sh: build the System Map page
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
     ├── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
@@ -324,6 +328,17 @@ logs, notices and reports say what happened.
   supported on macOS"). Each hourly build checks that the page answers there;
   if not, its log line is WARN `page server not answering` and one notice goes
   out per outage. Requests are logged to `~/ai/setup-map/serve.log`.
+  The same run then builds the **System Map** (`mac/scripts/system-map-build.sh`),
+  the live version of the Nov 7 "AI Workstation Stack — System Map": hand-placed
+  map, routing tiers, who-can-see-what, project status, "what changed recently"
+  and rules. Its hand-maintained content is `map/system-map.yaml` in ai-config;
+  each run adds status from the health logs (the daily report's rules), a
+  timeline of merged pull requests and session summaries, and a count of Setup
+  Map parts it does not show yet. It swaps its own page
+  (`~/ai/setup-map/site/system/`, tailnet `/map/system/`, vault copy
+  `AI-Vault/10-AI-Stack/system-map.html`), so an error in one map never blocks
+  the other; its result is the `; system ...` part of the same log line. Tests:
+  `bash mac/tests/system-map-build.test.sh`.
 - **Mac `_to_delete` cleanup (daily 10:00).** `mac/scripts/clean-to-delete.sh`
   follows Oriel's Mac rule: a notice on day 5 ("deleted in 2 days") and day 6
   ("deleted tomorrow") for each item, deletion from day 7, and never without a
