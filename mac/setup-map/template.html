@@ -15,7 +15,7 @@
     --bg:#f6f5f1; --surface:#fff; --surface2:#efede7; --ink:#1d1f23; --muted:#5d6370; --line:#d6d3cb;
     --zone-lab:#f1edff; --zone-lab-line:#a78bfa; --zone-other:#f3f0e8; --zone-other-line:#c9bfa6;
     --place:#ffffff; --place-line:#9aa1ad; --part:#f8f8f6; --part-line:#c9cdd4;
-    --sync:#15803d; --ai:#2563eb; --backup:#b45309; --git:#475569; --message:#9333ea; --publish:#0f766e; --deploy:#c2410c;
+    --sync:#15803d; --ai:#2563eb; --backup:#b45309; --git:#475569; --message:#9333ea; --publish:#0f766e; --deploy:#c2410c; --rule:#64748b;
     --amber:#b45309; --amber-bg:#fff7e6; --sel:#2563eb; --sel-bg:#e8f0fe;
     --k-agent:#2563eb; --k-store:#0f766e; --k-automation:#c2410c; --k-service:#9333ea; --k-rule:#64748b;
   }
@@ -24,7 +24,7 @@
       --bg:#14161a; --surface:#1c1f25; --surface2:#23272e; --ink:#e8e9ec; --muted:#a0a6b2; --line:#343a44;
       --zone-lab:#211c33; --zone-lab-line:#7c6bc4; --zone-other:#221f19; --zone-other-line:#5d5546;
       --place:#1f232a; --place-line:#4b5260; --part:#262a31; --part-line:#3d434e;
-      --sync:#4ade80; --ai:#60a5fa; --backup:#fbbf24; --git:#a5b4c8; --message:#c084fc; --publish:#2dd4bf; --deploy:#fb923c;
+      --sync:#4ade80; --ai:#60a5fa; --backup:#fbbf24; --git:#a5b4c8; --message:#c084fc; --publish:#2dd4bf; --deploy:#fb923c; --rule:#94a3b8;
       --amber:#fbbf24; --amber-bg:#3a2f12; --sel:#60a5fa; --sel-bg:#1e2a40;
       --k-agent:#60a5fa; --k-store:#2dd4bf; --k-automation:#fb923c; --k-service:#c084fc; --k-rule:#94a3b8;
     }
@@ -116,7 +116,8 @@
   var conns = inv.connections || [], journeys = inv.journeys || [];
   var drift = D.drift || {unmapped: [], missing: []};
   var TYPES = {sync: "Sync / copy", ai: "AI / model call", backup: "Backup", git: "Git push / pull",
-               message: "Message", publish: "Writes notes", deploy: "Deploy"};
+               message: "Message", publish: "Writes notes", deploy: "Deploy",
+               rule: "Rules / instructions"};
   var KINDS = {agent: "Agent", store: "Store (where things land)", automation: "Automation",
                service: "Service", rule: "Rule / instructions"};
   var SVGNS = "http://www.w3.org/2000/svg";

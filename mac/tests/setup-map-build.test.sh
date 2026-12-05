@@ -140,6 +140,18 @@ test_one_line_per_run() {
   check "line format" grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9]{4} (OK|WARN|FAIL) ' "$T/build.log"
 }
 
+test_rule_connection_type_accepted() {
+  yq -i '.connections[0].type = "rule"' "$T/inv.yaml"
+  run
+  check "OK rebuilt" has "$(last_line)" "OK rebuilt"
+}
+
+test_unknown_connection_type_fails() {
+  yq -i '.connections[0].type = "teleport"' "$T/inv.yaml"
+  run
+  check "FAIL type" has "$(last_line)" "FAIL invalid inventory: connection c1: unknown type teleport"
+}
+
 # ---------- Task 2: drift check ----------
 
 agent() { : > "$T/home/Library/LaunchAgents/$1.plist"; }
@@ -210,6 +222,7 @@ TESTS="test_builds_page_from_valid_inventory test_unchanged_inputs_skip_rebuild 
 test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fails
 test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
 test_script_tag_in_text_is_escaped test_missing_vault_dir_warns test_one_line_per_run
+test_rule_connection_type_accepted test_unknown_connection_type_fails
 test_unmapped_launchd_agent test_unmapped_notice_only_on_rise test_ignore_list_suppresses
 test_missing_part_reported test_log_key_strips_known_host test_deployed_key_from_status test_obsidian_dirs"
 

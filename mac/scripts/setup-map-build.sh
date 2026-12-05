@@ -81,7 +81,7 @@ def has_in($l): . as $x | $l | any(. == $x);
         | "part \($p.id): backup_to unknown part \(.)"),
       ($r.connections // [] | .[] | . as $c | (.from, .to) | select(has_in($parts) | not)
         | "connection \($c.id): unknown part \(.)"),
-      ($r.connections // [] | .[] | select(.type | has_in(["sync","ai","backup","git","message","publish","deploy"]) | not)
+      ($r.connections // [] | .[] | select(.type | has_in(["sync","ai","backup","git","message","publish","deploy","rule"]) | not)
         | "connection \(.id): unknown type \(.type)"),
       ($r.journeys // [] | .[] | select((.lands_in // []) | length == 0) | "journey \(.id) has no lands_in"),
       ($r.journeys // [] | .[] | . as $j | (.lands_in // [])[] | select(has_in($parts) | not)
