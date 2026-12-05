@@ -25,6 +25,7 @@ setup() {
     "$T/vault"
   printf '#!/bin/bash\nprintf "%%s|%%s\\n" "$1" "$2" >> "%s/notices"\n' "$T" > "$T/notify.sh"
   chmod +x "$T/notify.sh"
+  : > "$T/home/ai/notes/health/notes-sync-host-a.log"   # claimed by the fixture's store-rnd
   export SM_INVENTORY="$T/inv.yaml" SM_SITE="$T/site" SM_VAULT_COPY="$T/vault/setup-map.html" \
     SM_STATE="$T/state" SM_LOG="$T/build.log" SM_NOTIFY="$T/notify.sh" SM_HOME="$T/home"
   export SM_TEMPLATE="$HERE/../setup-map/template.html"
@@ -139,10 +140,78 @@ test_one_line_per_run() {
   check "line format" grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9]{4} (OK|WARN|FAIL) ' "$T/build.log"
 }
 
+# ---------- Task 2: drift check ----------
+
+agent() { : > "$T/home/Library/LaunchAgents/$1.plist"; }
+
+test_unmapped_launchd_agent() {
+  agent com.oriel.newjob
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "WARN rebuilt" has "$(last_line)" "WARN rebuilt" &&
+  check "unmapped=1" has "$(last_line)" "unmapped=1" &&
+  check "key on page" has "$(page)" '"launchd:com.oriel.newjob"' &&
+  check "one notice" eq "$(notices)" 1 &&
+  check "notice text" has "$(cat "$T/notices")" "Setup map|1 unmapped"
+}
+
+test_unmapped_notice_only_on_rise() {
+  agent com.oriel.newjob
+  run; run
+  check "still one notice" eq "$(notices)" 1 || return 1
+  agent com.oriel.another
+  run
+  check "second notice on rise" eq "$(notices)" 2
+}
+
+test_ignore_list_suppresses() {
+  agent com.oriel.newjob
+  yq -i '.ignore = ["launchd:com.oriel.newjob"]' "$T/inv.yaml"
+  run
+  check "unmapped=0" has "$(last_line)" "unmapped=0" &&
+  check "OK" has "$(last_line)" " OK "
+}
+
+test_missing_part_reported() {
+  yq -i '.parts[0].match = ["launchd:com.oriel.gone"]' "$T/inv.yaml"
+  run
+  check "missing=1" has "$(last_line)" "missing=1" &&
+  check "WARN" has "$(last_line)" " WARN " &&
+  check "part on page" has "$(page)" '"part":"agent-one"'
+}
+
+test_log_key_strips_known_host() {
+  h="$T/home/ai/notes/health"
+  : > "$h/restic-backup-host-a.log"; : > "$h/odd-thing.log"; : > "$h/mac-2026-12-04.md"
+  run
+  check "host stripped" has "$(page)" '"log:restic-backup"' &&
+  check "unknown host kept whole" has "$(page)" '"log:odd-thing"' &&
+  check "dated report ignored" hasnt "$(page)" 'log:mac-2026' &&
+  check "unmapped=2" has "$(last_line)" "unmapped=2"
+}
+
+test_deployed_key_from_status() {
+  printf 'updated: x\nhost: host-a\nresult: OK\nin sync  ~/ai/sysadmin/x.sh\nDRIFT    ~/Library/LaunchAgents/y.plist\n' \
+    > "$T/home/ai/notes/health/auto-deploy-host-a.status"
+  run
+  check "in sync key" has "$(page)" '"deployed:~/ai/sysadmin/x.sh"' &&
+  check "drift key" has "$(page)" '"deployed:~/Library/LaunchAgents/y.plist"' &&
+  check "header lines ignored" hasnt "$(page)" 'deployed:x'
+}
+
+test_obsidian_dirs() {
+  mkdir -p "$T/home/obsidian/llm-wiki"; : > "$T/home/obsidian/loose-file.md"
+  run
+  check "dir key" has "$(page)" '"obsidian:llm-wiki"' &&
+  check "files ignored" hasnt "$(page)" 'obsidian:loose-file'
+}
+
 TESTS="test_builds_page_from_valid_inventory test_unchanged_inputs_skip_rebuild test_force_rebuilds
 test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fails
 test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
-test_script_tag_in_text_is_escaped test_missing_vault_dir_warns test_one_line_per_run"
+test_script_tag_in_text_is_escaped test_missing_vault_dir_warns test_one_line_per_run
+test_unmapped_launchd_agent test_unmapped_notice_only_on_rise test_ignore_list_suppresses
+test_missing_part_reported test_log_key_strips_known_host test_deployed_key_from_status test_obsidian_dirs"
 
 for t in $TESTS; do
   setup

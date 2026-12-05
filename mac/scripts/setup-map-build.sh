@@ -41,6 +41,7 @@ VAULT_COPY="${SM_VAULT_COPY:-$HOME/syncshared/AI-Vault/10-AI-Stack/setup-map.htm
 STATE="${SM_STATE:-$HOME/ai/setup-map/state}"
 LOG="${SM_LOG:-$HOME/ai/notes/health/setup-map-$(hostname -s).log}"
 NOTIFY="${SM_NOTIFY:-notify_osascript}"
+SHOME="${SM_HOME:-$HOME}"
 FORCE=0
 [ "${1:-}" = "--force" ] && FORCE=1
 mkdir -p "$(dirname "$LOG")"
@@ -92,6 +93,48 @@ def has_in($l): . as $x | $l | any(. == $x);
     ] | .[0] // empty
   end'
 
+# drift_keys HOSTNAME...: print, sorted, what this machine shows (read-only):
+#   launchd:<label>   ~/Library/LaunchAgents/com.oriel.*.plist
+#   deployed:<path>   lines of the synced auto-deploy-*.status files (both machines)
+#   log:<job>         ~/ai/notes/health/*.log, without "-<hostname>" when the hostname is known
+#   obsidian:<dir>    folders in ~/obsidian
+drift_keys() {
+  local f base key h
+  {
+    for f in "$SHOME"/Library/LaunchAgents/com.oriel.*.plist; do
+      [ -e "$f" ] && echo "launchd:$(basename "$f" .plist)"
+    done
+    for f in "$SHOME"/ai/notes/health/auto-deploy-*.status; do
+      [ -e "$f" ] && sed -n -E 's#^[A-Za-z][A-Za-z ]*[[:space:]]{2,}([~/][^[:space:]]*).*$#deployed:\1#p' "$f"
+    done
+    for f in "$SHOME"/ai/notes/health/*.log; do
+      [ -e "$f" ] || continue
+      base=$(basename "$f" .log); key=$base
+      for h in "$@"; do
+        case "$base" in *-"$h") key=${base%-"$h"}; break ;; esac
+      done
+      echo "log:$key"
+    done
+    for f in "$SHOME"/obsidian/*/; do
+      [ -d "$f" ] && echo "obsidian:$(basename "$f")"
+    done
+  } | sort -u
+}
+
+# drift_json INVENTORY_JSON: {"unmapped":[keys no part claims or ignores],
+#                             "missing":[{"part":id,"key":key} for match keys not found]}
+drift_json() {
+  local hosts found
+  hosts=$(printf '%s' "$1" | jq -r '.places // [] | .[].hostname // empty')
+  # shellcheck disable=SC2086  # one word per hostname is intended
+  found=$(drift_keys $hosts | jq -R -s -c 'split("\n") | map(select(length > 0))')
+  printf '%s' "$1" | jq -c --argjson found "$found" '
+    ([.parts // [] | .[] | (.match // [])[]] + (.ignore // [])) as $known
+    | {unmapped: [$found[] | select(. as $k | $known | any(. == $k) | not)],
+       missing: [.parts // [] | .[] | . as $p | (.match // [])[]
+                 | select(. as $k | $found | any(. == $k) | not) | {part: $p.id, key: .}]}'
+}
+
 # ---------- 1. Read and check the inventory ----------
 [ -f "$INV" ] || fail "inventory not found: $INV"
 [ -f "$TEMPLATE" ] || fail "template not found: $TEMPLATE"
@@ -104,8 +147,14 @@ fi
 problem=$(printf '%s' "$json" | jq -r "$VALIDATE" 2>&1) || fail "invalid inventory: could not be read as data"
 [ -z "$problem" ] || fail "invalid inventory: $problem"
 
-# ---------- 2. Drift check (Task 2) ----------
-drift='{"unmapped":[],"missing":[]}'
+# ---------- 2. Drift check ----------
+drift=$(drift_json "$json") || fail "drift check failed"
+unmapped=$(printf '%s' "$drift" | jq '.unmapped | length')
+before=$(cat "$STATE/unmapped.count" 2>/dev/null || echo 0)
+if [ "$unmapped" -gt "${before:-0}" ] 2>/dev/null; then
+  notify "Setup map" "$unmapped unmapped: $(printf '%s' "$drift" | jq -r '.unmapped[:3] | join(", ")'). Add them to map/setup-map.yaml (or its ignore list)."
+fi
+printf '%s\n' "$unmapped" > "$STATE/unmapped.count"
 
 counts=$(printf '%s' "$json" | jq -r --argjson d "$drift" \
   '"parts=\(.parts // [] | length) journeys=\(.journeys // [] | length) unmapped=\($d.unmapped | length) missing=\($d.missing | length)"')
