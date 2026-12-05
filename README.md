@@ -43,12 +43,17 @@ mac/
 │   └── exclude.txt           what it leaves out (programs, caches, models, trash)
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
+├── setup-map/
+│   └── template.html         Setup Map page (generic renderer; the data comes from ai-config)
 ├── tests/
+│   ├── fixtures/setup-map.sample.yaml  made-up inventory for the Setup Map tests and previews
+│   ├── setup-map-build.test.sh         tests for the Setup Map build (bash mac/tests/...)
 │   └── wintermute-vault-pull.test.sh   tests for the vault pull (bash mac/tests/...)
 ├── launchd/
 │   ├── com.oriel.clean-to-delete.plist                 daily 10:00 cleanup of ~/ai/_to_delete
 │   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
 │   ├── com.oriel.restic-backup.plist                   daily 02:30 restic backup to pCloud
+│   ├── com.oriel.setup-map-build.plist                 hourly Setup Map page build
 │   ├── com.oriel.wintermute-vault-pull.plist           hourly read-only pull of wintermute-lab's vault
 │   └── com.oriel.workstation-automation-deploy.plist   hourly auto-deploy on the Mac
 └── scripts/
@@ -56,6 +61,7 @@ mac/
     ├── llm-wiki-backup.sh    hourly: commit the LLM Wiki and push it to its private GitHub repo
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
+    ├── setup-map-build.sh    hourly: build the Setup Map page from ai-config's inventory; flag unmapped things
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
     ├── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
@@ -80,7 +86,8 @@ shared/
 
 On the Mac Mini, launchd agents run auto-deploy (`com.oriel.workstation-automation-deploy`) and
 the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) and the wintermute-lab vault pull
-(`com.oriel.wintermute-vault-pull`) hourly, and the restic backup
+(`com.oriel.wintermute-vault-pull`) and the Setup Map build (`com.oriel.setup-map-build`)
+hourly, and the restic backup
 (`com.oriel.restic-backup`) daily at 02:30, and the `_to_delete` cleanup
 (`com.oriel.clean-to-delete`) daily at 10:00.
 
@@ -293,6 +300,21 @@ logs, notices and reports say what happened.
   `bash mac/tests/wintermute-vault-pull.test.sh`. Log:
   `~/ai/notes/health/wintermute-vault-pull-<host>.log`; WARN/FAIL lines and
   stalls appear under "Needs you".
+- **Setup Map (Mac, hourly).** `mac/scripts/setup-map-build.sh` builds one
+  self-contained, interactive page that shows how the AI stack connects: the
+  places (machines and cloud services), what runs in each, how they connect,
+  and step-by-step journeys that end in "lands in". Its data is the private
+  inventory `map/setup-map.yaml` in ai-config (this public repo holds only the
+  generic script and page template). Each run checks the inventory (unique ids,
+  known references, every journey lands somewhere), compares it with what the
+  machines show (launchd agents, both machines' auto-deploy status files, the
+  health logs, `~/obsidian` folders) and flags anything not on the map as
+  "unmapped", then swaps the new page in only after checking it, keeping
+  `index.prev.html`. A bad inventory leaves the old page live. Output:
+  `~/ai/setup-map/site/index.html` (served on the tailnet at `/map`) and a copy at
+  `AI-Vault/10-AI-Stack/setup-map.html`. Notices on FAIL and when the number of
+  unmapped things rises. Tests: `bash mac/tests/setup-map-build.test.sh`. Log:
+  `~/ai/notes/health/setup-map-<host>.log` (in the daily health report).
 - **Mac `_to_delete` cleanup (daily 10:00).** `mac/scripts/clean-to-delete.sh`
   follows Oriel's Mac rule: a notice on day 5 ("deleted in 2 days") and day 6
   ("deleted tomorrow") for each item, deletion from day 7, and never without a
@@ -422,6 +444,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.llm-wiki-backu
 install -m644 mac/launchd/com.oriel.wintermute-vault-pull.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.wintermute-vault-pull.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.wintermute-vault-pull, then move the plist to ~/ai/_to_delete/
+# Setup Map (after ai-config has map/setup-map.yaml; needs: brew install yq jq)
+install -m644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.setup-map-build, then move the plist to ~/ai/_to_delete/
 # Restic backup: tools, pCloud sign-in (browser), password (copy it into 1Password), then the daily job
 brew install restic rclone
 rclone config create pcloud pcloud

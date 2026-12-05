@@ -1,0 +1,44 @@
+# Sample Setup Map inventory for tests and previews. Made-up names only:
+# this repo is public, the real inventory lives in the private ai-config repo.
+version: 1
+zones:
+  - {id: lab, name: Lab network}
+  - {id: cloud, name: Cloud services}
+places:
+  - {id: host-a, name: Host A, zone: lab, hostname: host-a, note: "always on"}
+  - {id: cloud-x, name: Cloud X, zone: cloud}
+parts:
+  - id: agent-one
+    name: Agent One
+    place: host-a
+    kind: agent
+    what: "An assistant that writes notes"
+    runbook: {path: ~/notes/agent-one-runbook.md, obsidian: "obsidian://open?vault=Sample&file=agent-one-runbook"}
+    confidence: verified
+  - id: store-rnd
+    name: 'R&D "notes" <b>'
+    place: host-a
+    kind: store
+    path: ~/notes
+    what: "Where notes land first"
+    backup_to: [store-cloud]
+    confidence: verified
+    match: ["log:notes-sync"]
+  - id: store-cloud
+    name: Cloud copy
+    place: cloud-x
+    kind: store
+    what: "Off-site copy of the notes"
+    confidence: unverified
+connections:
+  - {id: c1, from: agent-one, to: store-rnd, type: publish, label: writes a note}
+  - {id: c2, from: store-rnd, to: store-cloud, type: backup, label: hourly copy}
+journeys:
+  - id: j1
+    name: Save a note
+    steps:
+      - {text: "You ask for a note", part: agent-one, waits: false}
+      - {text: "Agent One writes it", part: store-rnd, via: c1, waits: false, driven_by: "sample rule"}
+      - {text: "You approve the copy", part: store-cloud, via: c2, waits: true}
+    lands_in: [store-rnd, store-cloud]
+ignore: []

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hourly: rebuild the Setup Map page (~/ai/setup-map/site, served on the tailnet at /map, copy in
+     the AI-Vault) from the private inventory in ~/dev/ai-config/map/setup-map.yaml, and flag
+     anything on the machines that the map does not describe yet.
+     Install: see README "Mac Mini". $HOME is expanded by bash, so no user name is hard-coded. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.oriel.setup-map-build</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-c</string>
+    <string>exec /bin/bash "$HOME/ai/sysadmin/setup-map/setup-map-build.sh"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+</dict>
+</plist>

@@ -1,0 +1,225 @@
+#!/bin/bash
+# setup-map-build.sh - hourly build of the Setup Map page (Mac Mini).
+#
+# The Setup Map is a private, interactive page that shows how the AI stack connects: where each
+# part runs, what it talks to, and where things end up. Its source of truth is an inventory file
+# in the private ai-config repo (map/setup-map.yaml). This script:
+#   1. converts the inventory from YAML to JSON (yq) and checks it (every id unique, every
+#      reference known, every journey says where it lands),
+#   2. runs a read-only drift check: things found on the machines that the inventory does not
+#      describe ("unmapped"), and inventory parts that are no longer found ("missing"),
+#   3. puts the data into the page template and checks the result,
+#   4. only then swaps it in (the previous page is kept as index.prev.html) and copies it into
+#      the AI-Vault for offline reading.
+# If any check fails the old page stays live. Nothing outside its own output folders is changed.
+# It rebuilds only when the inventory, template or drift result changed (--force always does).
+#
+# Usage:   setup-map-build.sh [--force]    (launchd com.oriel.setup-map-build, hourly)
+# Install: ~/ai/sysadmin/setup-map/setup-map-build.sh and template.html (deployed by auto-deploy)
+# Output:  ~/ai/setup-map/site/index.html (served on the tailnet at /map), index.prev.html,
+#          and a copy at ~/syncshared/AI-Vault/10-AI-Stack/setup-map.html
+# Log:     ~/ai/notes/health/setup-map-<host>.log, one line per run:
+#            OK rebuilt|unchanged parts=N journeys=N unmapped=N missing=N
+#            WARN ... (unmapped or missing above 0, or the vault copy was skipped)
+#            FAIL <reason> (old page kept)
+# Alerts:  a notice on FAIL (not repeated while the same FAIL repeats), and when the number of
+#          unmapped things goes up.
+# Test overrides: SM_INVENTORY, SM_TEMPLATE, SM_SITE, SM_VAULT_COPY, SM_STATE, SM_LOG,
+#          SM_NOTIFY (command called with TITLE MESSAGE), SM_HOME (root of the drift sources).
+#          Tests: mac/tests/setup-map-build.test.sh
+# Exit:    0 on OK and WARN, 1 on FAIL.
+# macOS system bash 3.2: no mapfile, no associative arrays.
+
+set -u
+set -o pipefail
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+INV="${SM_INVENTORY:-$HOME/dev/ai-config/map/setup-map.yaml}"
+TEMPLATE="${SM_TEMPLATE:-$HERE/template.html}"
+SITE="${SM_SITE:-$HOME/ai/setup-map/site}"
+VAULT_COPY="${SM_VAULT_COPY:-$HOME/syncshared/AI-Vault/10-AI-Stack/setup-map.html}"
+STATE="${SM_STATE:-$HOME/ai/setup-map/state}"
+LOG="${SM_LOG:-$HOME/ai/notes/health/setup-map-$(hostname -s).log}"
+NOTIFY="${SM_NOTIFY:-notify_osascript}"
+SHOME="${SM_HOME:-$HOME}"
+FORCE=0
+[ "${1:-}" = "--force" ] && FORCE=1
+mkdir -p "$(dirname "$LOG")"
+
+log() { printf '%s %s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$1" >> "$LOG"; }
+notify_osascript() {
+  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' \
+    -e 'end run' "$1" "$2" >/dev/null 2>&1 || true
+}
+notify() { "$NOTIFY" "$1" "$2" >/dev/null 2>&1 || true; }
+fail() {  # fail REASON: log, notify unless the previous run failed the same way, exit 1
+  local prev
+  prev=$(tail -n 1 "$LOG" 2>/dev/null | cut -d' ' -f2-)
+  log "FAIL $1"
+  [ "$prev" = "FAIL $1" ] || notify "Setup map build failed" "$1. The old page stays live. See $LOG"
+  exit 1
+}
+
+# One jq program that prints the first problem in the inventory, or nothing.
+VALIDATE='
+def has_in($l): . as $x | $l | any(. == $x);
+def arr(f): (f // []) | if type == "array" then .[] else empty end;
+def notlist(f): (f != null) and ((f | type) != "array");
+. as $r
+| if ($r | type) != "object" then "the file is not a map of sections (zones, places, parts, ...)" else
+  [ ("zones","places","parts","connections","journeys","ignore") as $k
+      | select(notlist($r[$k])) | "section \($k) must be a list" ] as $sections
+  | if ($sections | length) > 0 then $sections[0] else
+  ([arr($r.zones)] | map(.id)) as $zones
+  | ([arr($r.places)] | map(.id)) as $places
+  | ([arr($r.parts)] | map(.id)) as $parts
+  | ([arr($r.connections)] | map(.id)) as $conns
+  | ($zones + $places + $parts + $conns + ([arr($r.journeys)] | map(.id))) as $ids
+  | [
+      ($ids | map(select(. == null or . == "")) | if length > 0 then "an entry has no id" else empty end),
+      ($ids[] | select(. != null and . != "") | select((type != "string") or (test("^[A-Za-z0-9._-]+$") | not))
+        | "bad id \(tojson): use only letters, digits, dots, dashes and underscores"),
+      ($ids | map(select(. != null)) | group_by(.) | map(select(length > 1) | .[0]) | .[] | "duplicate id \(.)"),
+      (arr($r.parts) | select(notlist(.match)) | "part \(.id): match must be a list"),
+      (arr($r.parts) | select(notlist(.backup_to)) | "part \(.id): backup_to must be a list"),
+      (arr($r.journeys) | select(notlist(.lands_in)) | "journey \(.id): lands_in must be a list"),
+      (arr($r.journeys) | select(notlist(.steps)) | "journey \(.id): steps must be a list"),
+      (arr($r.places) | select(.zone | has_in($zones) | not) | "place \(.id): unknown zone \(.zone)"),
+      (arr($r.parts) | select(.place | has_in($places) | not) | "part \(.id): unknown place \(.place)"),
+      (arr($r.parts) | select(.kind | has_in(["agent","store","automation","service","rule"]) | not)
+        | "part \(.id): unknown kind \(.kind)"),
+      (arr($r.parts) | . as $p | arr(.backup_to) | select(has_in($parts) | not)
+        | "part \($p.id): backup_to unknown part \(.)"),
+      (arr($r.connections) | . as $c | (.from, .to) | select(has_in($parts) | not)
+        | "connection \($c.id): unknown part \(.)"),
+      (arr($r.connections) | select(.type | has_in(["sync","ai","backup","git","message","publish","deploy","rule"]) | not)
+        | "connection \(.id): unknown type \(.type)"),
+      (arr($r.journeys) | select(.lands_in == null or .lands_in == []) | "journey \(.id) has no lands_in"),
+      (arr($r.journeys) | . as $j | arr(.lands_in) | select(has_in($parts) | not)
+        | "journey \($j.id): lands_in unknown part \(.)"),
+      (arr($r.journeys) | . as $j | arr(.steps) | select(.part != null and (.part | has_in($parts) | not))
+        | "journey \($j.id): step with unknown part \(.part)"),
+      (arr($r.journeys) | . as $j | arr(.steps) | select(.via != null and (.via | has_in($conns) | not))
+        | "journey \($j.id): step with unknown connection \(.via)")
+    ] | .[0] // empty
+  end end'
+
+# drift_keys HOSTNAME...: print, sorted, what this machine shows (read-only):
+#   launchd:<label>   ~/Library/LaunchAgents/com.oriel.*.plist
+#   deployed:<path>   lines of the synced auto-deploy-*.status files (both machines)
+#   log:<job>         ~/ai/notes/health/*.log, without "-<hostname>" when the hostname is known
+#   obsidian:<dir>    folders in ~/obsidian
+drift_keys() {
+  local f base key h
+  {
+    for f in "$SHOME"/Library/LaunchAgents/com.oriel.*.plist; do
+      [ -e "$f" ] && echo "launchd:$(basename "$f" .plist)"
+    done
+    for f in "$SHOME"/ai/notes/health/auto-deploy-*.status; do
+      [ -e "$f" ] && sed -n -E 's#^[A-Za-z][A-Za-z ]*[[:space:]]{2,}([~/][^[:space:]]*).*$#deployed:\1#p' "$f"
+    done
+    for f in "$SHOME"/ai/notes/health/*.log; do
+      [ -e "$f" ] || continue
+      base=$(basename "$f" .log); key=$base
+      for h in "$@"; do
+        case "$base" in *-"$h") key=${base%-"$h"}; break ;; esac
+      done
+      echo "log:$key"
+    done
+    for f in "$SHOME"/obsidian/*/; do
+      [ -d "$f" ] && echo "obsidian:$(basename "$f")"
+    done
+  } | sort -u
+}
+
+# drift_json INVENTORY_JSON: {"unmapped":[keys no part claims or ignores],
+#                             "missing":[{"part":id,"key":key} for match keys not found]}
+drift_json() {
+  local hosts found
+  hosts=$(printf '%s' "$1" | jq -r '.places // [] | .[].hostname // empty')
+  # shellcheck disable=SC2086  # one word per hostname is intended
+  found=$(drift_keys $hosts | jq -R -s -c 'split("\n") | map(select(length > 0))')
+  printf '%s' "$1" | jq -c --argjson found "$found" '
+    ([.parts // [] | .[] | (.match // [])[]] + (.ignore // [])) as $known
+    | {unmapped: [$found[] | select(. as $k | $known | any(. == $k) | not)],
+       missing: [.parts // [] | .[] | . as $p | (.match // [])[]
+                 | select(. as $k | $found | any(. == $k) | not) | {part: $p.id, key: .}]}'
+}
+
+# ---------- 1. Read and check the inventory ----------
+[ -f "$INV" ] || fail "inventory not found: $INV"
+[ -f "$TEMPLATE" ] || fail "template not found: $TEMPLATE"
+command -v yq >/dev/null && command -v jq >/dev/null || fail "yq or jq is missing (brew install yq jq)"
+mkdir -p "$SITE" "$STATE" || fail "cannot create $SITE or $STATE"
+
+# One compact JSON line per YAML document; empty documents (a trailing ---) are dropped.
+if ! json=$(yq -o=json -I=0 'select(. != null)' "$INV" 2>"$STATE/yq.err"); then
+  fail "yaml: $(grep -m 1 -v '^$' "$STATE/yq.err" | sed "s#$INV#the inventory#" | cut -c1-200)"
+fi
+docs=$(printf '%s\n' "$json" | grep -c .)
+[ "$docs" -eq 1 ] || fail "invalid inventory: more than one YAML document ($docs), or none (a stray --- line?)"
+problem=$(printf '%s' "$json" | jq -r "$VALIDATE" 2>&1) || fail "invalid inventory: could not be read as data"
+[ -z "$problem" ] || fail "invalid inventory: $problem"
+
+# ---------- 2. Drift check ----------
+drift=$(drift_json "$json") || fail "drift check failed"
+unmapped=$(printf '%s' "$drift" | jq '.unmapped | length')
+before=$(cat "$STATE/unmapped.count" 2>/dev/null || echo 0)
+if [ "$unmapped" -gt "${before:-0}" ] 2>/dev/null; then
+  notify "Setup map" "$unmapped unmapped: $(printf '%s' "$drift" | jq -r '.unmapped[:3] | join(", ")'). Add them to map/setup-map.yaml (or its ignore list)."
+fi
+printf '%s\n' "$unmapped" > "$STATE/unmapped.count"
+
+counts=$(printf '%s' "$json" | jq -r --argjson d "$drift" \
+  '"parts=\(.parts // [] | length) journeys=\(.journeys // [] | length) unmapped=\($d.unmapped | length) missing=\($d.missing | length)"')
+level=OK
+case "$counts" in *"unmapped=0 missing=0") ;; *) level=WARN ;; esac
+
+# ---------- 3. Rebuild only when something changed ----------
+sum=$( { printf '%s\n' "$json" "$drift"; cat "$TEMPLATE"; } | shasum -a 256 | cut -d' ' -f1)
+action=rebuilt
+if [ "$FORCE" -eq 0 ] && [ -s "$SITE/index.html" ] && [ "$(cat "$STATE/inputs.sha" 2>/dev/null)" = "$sum" ]; then
+  action=unchanged
+else
+  # Every "<" in the data is written as <, so no text in the inventory can end the <script>.
+  data="$STATE/data.js"
+  jq -c -n --arg g "$(date +%Y-%m-%dT%H:%M:%S%z)" --argjson inv "$json" --argjson d "$drift" \
+    '{generated: $g, inventory: $inv, drift: $d}' | sed 's/</\\u003c/g' > "$data" ||
+    fail "could not write $data"
+  tmp="$SITE/.index.tmp"
+  awk 'FNR == NR { d = d $0; next }
+       /^[ \t]*\/\*__SETUP_MAP_DATA__\*\/[ \t]*$/ { print "window.SETUP_MAP = " d ";"; found = 1; next }
+       { print }
+       END { if (!found) exit 3 }' "$data" "$TEMPLATE" > "$tmp" ||
+    fail "the template has no /*__SETUP_MAP_DATA__*/ line"
+
+  # Check the result before it goes live.
+  size=$(wc -c < "$tmp" | tr -d ' ')
+  [ "$size" -ge 1024 ] && [ "$size" -le 5242880 ] || fail "built page has an odd size ($size bytes)"
+  grep -q 'window.SETUP_MAP = {' "$tmp" || fail "built page has no data"
+  grep -q '</html>' "$tmp" || fail "built page is cut short (no </html>)"
+  while IFS= read -r id; do
+    grep -qF "\"$id\"" "$tmp" || fail "built page is missing part $id"
+  done < <(printf '%s' "$json" | jq -r '.parts // [] | .[].id')
+
+  if [ -f "$SITE/index.html" ]; then
+    cp -p "$SITE/index.html" "$SITE/index.prev.html" || fail "could not keep the previous page"
+  fi
+  mv "$tmp" "$SITE/index.html" || fail "could not swap in the new page"
+  printf '%s\n' "$sum" > "$STATE/inputs.sha"
+fi
+
+# ---------- 4. Offline copy in the AI-Vault ----------
+note=""
+vdir=$(dirname "$VAULT_COPY")
+if [ ! -d "$vdir" ]; then
+  level=WARN; note=" ; vault copy skipped ($vdir missing)"
+elif ! cmp -s "$SITE/index.html" "$VAULT_COPY"; then
+  if ! { cp "$SITE/index.html" "$VAULT_COPY.tmp" && mv "$VAULT_COPY.tmp" "$VAULT_COPY"; }; then
+    level=WARN; note=" ; vault copy failed"
+  fi
+fi
+
+log "$level $action $counts$note"
+exit 0

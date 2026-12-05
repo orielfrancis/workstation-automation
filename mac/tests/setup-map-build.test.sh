@@ -1,0 +1,282 @@
+#!/bin/bash
+# Tests for mac/scripts/setup-map-build.sh (macOS system bash 3.2).
+#
+# Each test copies the sample inventory (made-up names) into a mktemp -d folder, points the
+# script at it through its SM_* overrides, and builds into that folder. A fake home ($T/home)
+# holds the drift sources; notices go to a file instead of the macOS notification centre.
+# Needs yq and jq (Homebrew).
+#
+# Run: bash mac/tests/setup-map-build.test.sh
+# Prints PASS/FAIL per test; exits non-zero if any test failed.
+
+set -u
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+SCRIPT="$HERE/../scripts/setup-map-build.sh"
+FIXTURE="$HERE/fixtures/setup-map.sample.yaml"
+FAILED=0
+T=""
+
+setup() {
+  T=$(mktemp -d)
+  cp "$FIXTURE" "$T/inv.yaml"
+  mkdir -p "$T/home/Library/LaunchAgents" "$T/home/ai/notes/health" "$T/home/obsidian" \
+    "$T/vault"
+  printf '#!/bin/bash\nprintf "%%s|%%s\\n" "$1" "$2" >> "%s/notices"\n' "$T" > "$T/notify.sh"
+  chmod +x "$T/notify.sh"
+  : > "$T/home/ai/notes/health/notes-sync-host-a.log"   # claimed by the fixture's store-rnd
+  export SM_INVENTORY="$T/inv.yaml" SM_SITE="$T/site" SM_VAULT_COPY="$T/vault/setup-map.html" \
+    SM_STATE="$T/state" SM_LOG="$T/build.log" SM_NOTIFY="$T/notify.sh" SM_HOME="$T/home"
+  export SM_TEMPLATE="$HERE/../setup-map/template.html"
+}
+
+run() { /bin/bash "$SCRIPT" "$@" >/dev/null 2>&1; }
+last_line() { tail -n 1 "$T/build.log" 2>/dev/null; }
+notices() { if [ -f "$T/notices" ]; then wc -l < "$T/notices" | tr -d ' '; else echo 0; fi; }
+page() { cat "$T/site/index.html" 2>/dev/null; }
+mtime() { stat -f %m "$1" 2>/dev/null; }
+
+check() {  # check DESCRIPTION CONDITION...: record a failed assertion
+  local what=$1; shift
+  if ! "$@"; then echo "    assertion failed: $what" >&2; return 1; fi
+}
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+hasnt() { ! has "$1" "$2"; }
+eq() { [ "$1" = "$2" ]; }
+same() { cmp -s "$1" "$2"; }
+
+# ---------- Task 1: build, validate, verify, swap ----------
+
+test_builds_page_from_valid_inventory() {
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "page exists" test -s "$T/site/index.html" &&
+  check "has agent-one" has "$(page)" '"agent-one"' &&
+  check "has store-rnd" has "$(page)" '"store-rnd"' &&
+  check "has store-cloud" has "$(page)" '"store-cloud"' &&
+  check "placeholder replaced" hasnt "$(page)" "__SETUP_MAP_DATA__" &&
+  check "vault copy identical" same "$T/site/index.html" "$T/vault/setup-map.html" &&
+  check "OK rebuilt line" has "$(last_line)" "OK rebuilt parts=3 journeys=1 unmapped=0 missing=0"
+}
+
+test_unchanged_inputs_skip_rebuild() {
+  run; before=$(mtime "$T/site/index.html"); sleep 1
+  run
+  check "OK unchanged" has "$(last_line)" "OK unchanged" &&
+  check "page not rewritten" eq "$(mtime "$T/site/index.html")" "$before"
+}
+
+test_force_rebuilds() {
+  run; run --force
+  check "rebuilt" has "$(last_line)" "OK rebuilt"
+}
+
+test_prev_kept_on_change() {
+  run; cp "$T/site/index.html" "$T/first.html"
+  yq -i '.connections[0].label = "writes a longer note"' "$T/inv.yaml"
+  run
+  check "prev is the old page" same "$T/site/index.prev.html" "$T/first.html" &&
+  check "new label live" has "$(page)" "writes a longer note"
+}
+
+test_bad_reference_keeps_old_page() {
+  run; cp "$T/site/index.html" "$T/first.html"
+  yq -i '.connections[0].to = "nope"' "$T/inv.yaml"
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 &&
+  check "FAIL reason" has "$(last_line)" "FAIL invalid inventory: connection c1: unknown part nope" &&
+  check "old page kept" same "$T/site/index.html" "$T/first.html" &&
+  check "one notice" eq "$(notices)" 1
+}
+
+test_duplicate_id_fails() {
+  yq -i '.parts[1].id = "agent-one"' "$T/inv.yaml"
+  run
+  check "FAIL duplicate" has "$(last_line)" "FAIL invalid inventory: duplicate id"
+}
+
+test_journey_without_lands_in_fails() {
+  yq -i 'del(.journeys[0].lands_in)' "$T/inv.yaml"
+  run
+  check "FAIL lands_in" has "$(last_line)" "FAIL invalid inventory: journey j1 has no lands_in"
+}
+
+test_yaml_syntax_error_keeps_old() {
+  run; cp "$T/site/index.html" "$T/first.html"
+  printf 'parts: [unclosed\n' >> "$T/inv.yaml"
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 &&
+  check "FAIL yaml" has "$(last_line)" "FAIL yaml:" &&
+  check "old page kept" same "$T/site/index.html" "$T/first.html"
+}
+
+test_missing_inventory_fails() {
+  export SM_INVENTORY="$T/nowhere.yaml"
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 &&
+  check "FAIL not found" has "$(last_line)" "FAIL inventory not found"
+}
+
+test_script_tag_in_text_is_escaped() {
+  yq -i '.connections[0].label = "evil </script> label"' "$T/inv.yaml"
+  run
+  check "escaped form present" has "$(page)" '\u003c/script> label' &&
+  check "no raw closing tag in data" eq "$(grep -c 'evil </script>' "$T/site/index.html")" 0
+}
+
+test_missing_vault_dir_warns() {
+  export SM_VAULT_COPY="$T/not-mounted/AI-Vault/setup-map.html"
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "WARN vault skipped" has "$(last_line)" "vault copy skipped" &&
+  check "WARN level" has "$(last_line)" " WARN " &&
+  check "page built" test -s "$T/site/index.html"
+}
+
+test_one_line_per_run() {
+  run; run; run --force
+  check "three lines" eq "$(wc -l < "$T/build.log" | tr -d ' ')" 3 &&
+  check "line format" grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9]{4} (OK|WARN|FAIL) ' "$T/build.log"
+}
+
+test_rule_connection_type_accepted() {
+  yq -i '.connections[0].type = "rule"' "$T/inv.yaml"
+  run
+  check "OK rebuilt" has "$(last_line)" "OK rebuilt"
+}
+
+test_unknown_connection_type_fails() {
+  yq -i '.connections[0].type = "teleport"' "$T/inv.yaml"
+  run
+  check "FAIL type" has "$(last_line)" "FAIL invalid inventory: connection c1: unknown type teleport"
+}
+
+# ---------- Final review: clear reasons for shape mistakes ----------
+
+test_extra_yaml_document_named() {
+  printf -- '---\nfoo: 1\n' >> "$T/inv.yaml"
+  run; rc=$?
+  check "exit 1" eq "$rc" 1 &&
+  check "FAIL names it" has "$(last_line)" "FAIL invalid inventory: more than one YAML document"
+}
+
+test_trailing_document_marker_ok() {
+  printf -- '---\n' >> "$T/inv.yaml"
+  run
+  check "OK rebuilt" has "$(last_line)" "OK rebuilt"
+}
+
+test_id_with_space_named() {
+  yq -i '.parts[0].id = "agent one"' "$T/inv.yaml"
+  run
+  check "FAIL names the id" has "$(last_line)" 'FAIL invalid inventory: bad id "agent one"'
+}
+
+test_numeric_id_named() {
+  yq -i '.parts[0].id = 42' "$T/inv.yaml"
+  run
+  check "FAIL names the id" has "$(last_line)" 'FAIL invalid inventory: bad id 42'
+}
+
+test_lands_in_must_be_list() {
+  yq -i '.journeys[0].lands_in = "store-rnd"' "$T/inv.yaml"
+  run
+  check "FAIL shape" has "$(last_line)" "FAIL invalid inventory: journey j1: lands_in must be a list"
+}
+
+test_match_must_be_list() {
+  yq -i '.parts[1].match = "log:notes-sync"' "$T/inv.yaml"
+  run
+  check "FAIL shape" has "$(last_line)" "FAIL invalid inventory: part store-rnd: match must be a list"
+}
+
+test_backup_to_must_be_list() {
+  yq -i '.parts[1].backup_to = "store-cloud"' "$T/inv.yaml"
+  run
+  check "FAIL shape" has "$(last_line)" "FAIL invalid inventory: part store-rnd: backup_to must be a list"
+}
+
+# ---------- Task 2: drift check ----------
+
+agent() { : > "$T/home/Library/LaunchAgents/$1.plist"; }
+
+test_unmapped_launchd_agent() {
+  agent com.oriel.newjob
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "WARN rebuilt" has "$(last_line)" "WARN rebuilt" &&
+  check "unmapped=1" has "$(last_line)" "unmapped=1" &&
+  check "key on page" has "$(page)" '"launchd:com.oriel.newjob"' &&
+  check "one notice" eq "$(notices)" 1 &&
+  check "notice text" has "$(cat "$T/notices")" "Setup map|1 unmapped"
+}
+
+test_unmapped_notice_only_on_rise() {
+  agent com.oriel.newjob
+  run; run
+  check "still one notice" eq "$(notices)" 1 || return 1
+  agent com.oriel.another
+  run
+  check "second notice on rise" eq "$(notices)" 2
+}
+
+test_ignore_list_suppresses() {
+  agent com.oriel.newjob
+  yq -i '.ignore = ["launchd:com.oriel.newjob"]' "$T/inv.yaml"
+  run
+  check "unmapped=0" has "$(last_line)" "unmapped=0" &&
+  check "OK" has "$(last_line)" " OK "
+}
+
+test_missing_part_reported() {
+  yq -i '.parts[0].match = ["launchd:com.oriel.gone"]' "$T/inv.yaml"
+  run
+  check "missing=1" has "$(last_line)" "missing=1" &&
+  check "WARN" has "$(last_line)" " WARN " &&
+  check "part on page" has "$(page)" '"part":"agent-one"'
+}
+
+test_log_key_strips_known_host() {
+  h="$T/home/ai/notes/health"
+  : > "$h/restic-backup-host-a.log"; : > "$h/odd-thing.log"; : > "$h/mac-2026-12-04.md"
+  run
+  check "host stripped" has "$(page)" '"log:restic-backup"' &&
+  check "unknown host kept whole" has "$(page)" '"log:odd-thing"' &&
+  check "dated report ignored" hasnt "$(page)" 'log:mac-2026' &&
+  check "unmapped=2" has "$(last_line)" "unmapped=2"
+}
+
+test_deployed_key_from_status() {
+  printf 'updated: x\nhost: host-a\nresult: OK\nin sync  ~/ai/sysadmin/x.sh\nDRIFT    ~/Library/LaunchAgents/y.plist\n' \
+    > "$T/home/ai/notes/health/auto-deploy-host-a.status"
+  run
+  check "in sync key" has "$(page)" '"deployed:~/ai/sysadmin/x.sh"' &&
+  check "drift key" has "$(page)" '"deployed:~/Library/LaunchAgents/y.plist"' &&
+  check "header lines ignored" hasnt "$(page)" 'deployed:x'
+}
+
+test_obsidian_dirs() {
+  mkdir -p "$T/home/obsidian/llm-wiki"; : > "$T/home/obsidian/loose-file.md"
+  run
+  check "dir key" has "$(page)" '"obsidian:llm-wiki"' &&
+  check "files ignored" hasnt "$(page)" 'obsidian:loose-file'
+}
+
+TESTS="test_builds_page_from_valid_inventory test_unchanged_inputs_skip_rebuild test_force_rebuilds
+test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fails
+test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
+test_script_tag_in_text_is_escaped test_missing_vault_dir_warns test_one_line_per_run
+test_rule_connection_type_accepted test_unknown_connection_type_fails
+test_extra_yaml_document_named test_trailing_document_marker_ok test_id_with_space_named test_numeric_id_named
+test_lands_in_must_be_list test_match_must_be_list test_backup_to_must_be_list
+test_unmapped_launchd_agent test_unmapped_notice_only_on_rise test_ignore_list_suppresses
+test_missing_part_reported test_log_key_strips_known_host test_deployed_key_from_status test_obsidian_dirs"
+
+for t in $TESTS; do
+  setup
+  if ( "$t" ); then echo "PASS $t"; else echo "FAIL $t"; FAILED=$((FAILED + 1)); fi
+done
+# The temp folders are left in $TMPDIR, which macOS empties by itself (no rm, per AGENTS.md).
+[ "$FAILED" -eq 0 ] || { echo "$FAILED test(s) failed"; exit 1; }
+echo "all tests passed"
