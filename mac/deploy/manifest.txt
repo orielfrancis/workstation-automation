@@ -37,3 +37,7 @@ deploy 644 mac/setup-map/system-template.html ~/ai/sysadmin/setup-map/system-tem
 deploy 755 mac/scripts/setup-map-serve.py ~/ai/sysadmin/setup-map/setup-map-serve.py
 check 644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
 check 644 mac/launchd/com.oriel.setup-map-serve.plist ~/Library/LaunchAgents/com.oriel.setup-map-serve.plist
+
+# Rex terminal servers: hourly read-only health check (script deployed; launchd agent check only)
+deploy 755 mac/scripts/rex-health.sh  ~/ai/sysadmin/rex-health/rex-health.sh
+check 644 mac/launchd/com.oriel.rex-health.plist ~/Library/LaunchAgents/com.oriel.rex-health.plist

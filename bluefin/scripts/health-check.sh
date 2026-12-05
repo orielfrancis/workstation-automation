@@ -66,6 +66,8 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   # shellcheck disable=SC2016
   run "ai-config pull, last run per machine" bash -c 'for f in "$HOME"/ai/notes/health/ai-config-pull-*.log; do [ -e "$f" ] || { echo "no logs"; break; }; echo "$(basename "$f"): $(tail -n 1 "$f")"; done'
   # shellcheck disable=SC2016
+  run "Rex terminal servers (Mac check), last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/rex-health-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
+  # shellcheck disable=SC2016
   run "Setup map (Mac), last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/setup-map-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
   # shellcheck disable=SC2016
   run "Claude Desktop auto-update" bash -c 'cat "$1" 2>/dev/null || echo "no status file"; echo "last runs:"; tail -n 3 "$HOME"/ai/notes/health/claude-desktop-autoupdate-*.log 2>/dev/null || echo "no log yet"' _ "$CD_STATUS"
@@ -176,7 +178,7 @@ for f in "$OUT_DIR"/auto-deploy-*.status; do
   done < <(grep '^DRIFT' "$f")
   grep -q '^result: \(FAIL\|ERROR\)' "$f" && need "**Auto-deploy problem on $host:** $(grep -m1 '^result:' "$f" | cut -c9-200). See \`$f\`."
 done
-for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/wintermute-vault-pull-*.log "$OUT_DIR"/restic-backup-*.log "$OUT_DIR"/clean-to-delete-*.log "$OUT_DIR"/setup-map-*.log; do
+for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/wintermute-vault-pull-*.log "$OUT_DIR"/restic-backup-*.log "$OUT_DIR"/clean-to-delete-*.log "$OUT_DIR"/setup-map-*.log "$OUT_DIR"/rex-health-*.log; do
   [ -e "$f" ] || continue
   last=$(tail -n 1 "$f"); h=$(age_hours "${last%% *}")
   # Hourly jobs are stalled after 3 hours; the daily Mac jobs (backup, cleanup) after 26.

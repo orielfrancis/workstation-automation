@@ -52,11 +52,13 @@ mac/
 │   ├── setup-map-serve.test.sh         tests for the Setup Map page server
 │   ├── system-map-build.test.sh        tests for the System Map build
 │   ├── fixtures/system-map.sample.yaml made-up inventory for the System Map tests
+│   ├── rex-health.test.sh              tests for the Rex health check (bash mac/tests/...)
 │   └── wintermute-vault-pull.test.sh   tests for the vault pull (bash mac/tests/...)
 ├── launchd/
 │   ├── com.oriel.clean-to-delete.plist                 daily 10:00 cleanup of ~/ai/_to_delete
 │   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
 │   ├── com.oriel.restic-backup.plist                   daily 02:30 restic backup to pCloud
+│   ├── com.oriel.rex-health.plist                      hourly read-only check of the Rex terminal servers
 │   ├── com.oriel.setup-map-build.plist                 hourly Setup Map page build
 │   ├── com.oriel.setup-map-serve.plist                 serves the Setup Map on 127.0.0.1:8787 (Mac only)
 │   ├── com.oriel.wintermute-vault-pull.plist           hourly read-only pull of wintermute-lab's vault
@@ -66,6 +68,7 @@ mac/
     ├── llm-wiki-backup.sh    hourly: commit the LLM Wiki and push it to its private GitHub repo
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
+    ├── rex-health.sh         hourly: read-only check of the Rex terminal servers (Mac and laptop)
     ├── setup-map-build.sh    hourly: build the Setup Map page from ai-config's inventory; flag unmapped things
     ├── setup-map-serve.py    always on: the Setup Map page server (http.server with relative folder redirects)
     ├── system-map-build.sh   called by setup-map-build.sh: build the System Map page
@@ -94,6 +97,7 @@ shared/
 On the Mac Mini, launchd agents run auto-deploy (`com.oriel.workstation-automation-deploy`) and
 the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) and the wintermute-lab vault pull
 (`com.oriel.wintermute-vault-pull`) and the Setup Map build (`com.oriel.setup-map-build`)
+and the Rex health check (`com.oriel.rex-health`)
 hourly, and the restic backup
 (`com.oriel.restic-backup`) daily at 02:30, and the `_to_delete` cleanup
 (`com.oriel.clean-to-delete`) daily at 10:00. The Setup Map page server
@@ -308,6 +312,19 @@ logs, notices and reports say what happened.
   `bash mac/tests/wintermute-vault-pull.test.sh`. Log:
   `~/ai/notes/health/wintermute-vault-pull-<host>.log`; WARN/FAIL lines and
   stalls appear under "Needs you".
+- **Rex health check (Mac, hourly).** `mac/scripts/rex-health.sh` asks the
+  Mac's own Rex terminal server and each remote Rex host (default label
+  `bluefin`) whether they answer. It is read-only: it never starts, stops or
+  changes a server (`--autostart=false`). It fails if the `rex` command is
+  missing or the Mac's server does not answer (a notice on the second failure in
+  a row, so a restart during a Rex update stays quiet). It warns, with one notice
+  per new problem, when the Mac's Rex Tailscale node is not running, a server
+  lets other tailnet members connect, the two machines run different Rex
+  versions, or a remote host has not answered for 24 hours (a sleeping laptop is
+  normal, so shorter gaps only show on the OK line). A notice also tells you
+  when Rex updated itself. Tests: `bash mac/tests/rex-health.test.sh`. Log:
+  `~/ai/notes/health/rex-health-<host>.log`; WARN/FAIL lines and stalls appear
+  under "Needs you".
 - **Setup Map (Mac, hourly).** `mac/scripts/setup-map-build.sh` builds one
   self-contained, interactive page that shows how the AI stack connects: the
   places (machines and cloud services), what runs in each, how they connect,
@@ -478,6 +495,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.llm-wiki-backu
 install -m644 mac/launchd/com.oriel.wintermute-vault-pull.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.wintermute-vault-pull.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.wintermute-vault-pull, then move the plist to ~/ai/_to_delete/
+# Rex health check (after the Rex app is installed and auto-deploy has put the script in place)
+install -m644 mac/launchd/com.oriel.rex-health.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.rex-health.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.rex-health, then move the plist to ~/ai/_to_delete/
 # Setup Map (after ai-config has map/setup-map.yaml; needs: brew install yq jq)
 install -m644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
