@@ -28,7 +28,7 @@ setup() {
   export SY_INVENTORY="$T/inv.yaml" SY_SITE="$T/site" SY_VAULT_COPY="$T/vault/system-map.html" \
     SY_STATE="$T/state" SY_HOME="$T/home" SM_NOTIFY="$T/notify.sh" SY_SETUP_JSON=""
   export SY_TEMPLATE="$HERE/../setup-map/system-template.html"
-  unset SY_NOW
+  export SY_NOW="$NOW0"
 }
 
 # run [ARGS]: build; the fragment goes to $T/out, the exit code to $RC
@@ -53,6 +53,29 @@ same() { cmp -s "$1" "$2"; }
 # fails_with REASON: the build failed with REASON and kept the page built before the change
 build_then_break() { run; cp "$T/site/index.html" "$T/good.html"; }
 kept_old_page() { same "$T/site/index.html" "$T/good.html"; }
+
+
+# ---------- Task 2 helpers ----------
+NOW0=$(date -j -u -f '%Y-%m-%d %H:%M:%S' '2026-12-05 12:00:00' +%s)
+ts_ago() { date -j -r $((NOW0 - $1 * 3600)) +%Y-%m-%dT%H:%M:%S%z; }   # ts_ago HOURS
+logline() {  # logline JOB HOST HOURS_AGO LEVEL TEXT...: append a health log line
+  local job=$1 host=$2 ago=$3; shift 3
+  printf '%s %s\n' "$(ts_ago "$ago")" "$*" >> "$T/home/ai/notes/health/$job-$host.log"
+}
+summary() {  # summary DATE TOPIC TITLE: write a session summary note
+  printf '# %s\n\nbody\n' "$3" > "$T/home/ai/notes/$1-session-summary-$2.md"
+}
+mkrepo() {  # mkrepo DIR: a repo on main with one merged pull request (#7) a day before NOW0
+  local d=$1 when="@$((NOW0 - 86400)) +0000"
+  mkdir -p "$d"
+  ( cd "$d" || exit 1
+    export GIT_AUTHOR_DATE="$when" GIT_COMMITTER_DATE="$when"
+    g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+    g init -b main; echo a > a; g add a; g commit -m first
+    g checkout -b feat-y; echo b > b; g add b; g commit -m second
+    g checkout main; g merge --no-ff feat-y -m "Merge pull request #7 from x/feat-y" -m "Add the thing" )
+}
+auto() { data | jq -c "$1"; }   # auto JQ: query the embedded data
 
 # ---------- Task 1: build, validate, verify, swap ----------
 
@@ -228,12 +251,167 @@ test_template_missing_fails() {
   check "rc 1" eq "$RC" 1 && check "reason" has "$(frag)" "template not found"
 }
 
+# ---------- Task 2: health, timeline, cross-check ----------
+
+test_health_fail_turns_node_red() {
+  logline job-a host1 1 FAIL disk full
+  run
+  check "node red" eq "$(auto '.auto.node_status["n-one"].st')" '"warn"' &&
+  check "check text" has "$(auto '.auto.checks[0].text')" "disk full" &&
+  check "panel line" has "$(auto '.auto.node_status["n-one"].lines[0]')" "job-a (host1)" &&
+  check "checks=1" has "$(frag)" "checks=1" && check "rc 0" eq "$RC" 0
+}
+
+test_health_warn_is_check() {
+  logline job-a host1 1 WARN something odd
+  run
+  check "check" eq "$(auto '.auto.node_status["n-one"].st')" '"check"'
+}
+
+test_worst_status_wins() {
+  logline job-a host1 1 WARN odd; logline job-a host2 1 FAIL broken
+  run
+  check "warn wins" eq "$(auto '.auto.node_status["n-one"].st')" '"warn"' &&
+  check "two lines" eq "$(auto '.auto.node_status["n-one"].lines | length')" 2
+}
+
+test_wait_not_flagged() {
+  logline job-a host1 1 WAIT holding for 3 days
+  run
+  check "no status colour" eq "$(auto '.auto.node_status["n-one"].st')" null &&
+  check "checks=0" has "$(frag)" "checks=0"
+}
+
+test_ok_shows_last_run_only() {
+  logline job-a host1 1 OK all good
+  run
+  check "status stays" eq "$(auto '.auto.node_status["n-one"].st')" null &&
+  check "last run line" has "$(auto '.auto.node_status["n-one"].lines[0]')" "all good"
+}
+
+test_late_hourly_job_is_check() {
+  logline job-a host1 4 OK fine
+  run
+  check "check" eq "$(auto '.auto.node_status["n-one"].st')" '"check"' &&
+  check "says late" has "$(auto '.auto.checks[0].text')" "last ran 4h ago"
+}
+
+test_daily_limit_26() {
+  logline job-b host1 20 OK fine
+  run
+  check "not late" has "$(frag)" "checks=0"
+}
+
+test_zero_limit_never_late() {
+  logline job-c host1 100 OK fine
+  run
+  check "not late" has "$(frag)" "checks=0"
+}
+
+test_rollback_is_fail() {
+  logline job-a host1 1 ROLLBACK went back
+  run
+  check "red" eq "$(auto '.auto.node_status["n-one"].st')" '"warn"'
+}
+
+test_unlisted_log_ignored() {
+  logline other host1 1 FAIL broken
+  run
+  check "checks=0" has "$(frag)" "checks=0"
+}
+
+test_health_unreadable_line() {
+  printf 'no timestamp here\n\n' > "$T/home/ai/notes/health/job-a-host1.log"
+  run
+  check "rc 0" eq "$RC" 0 &&
+  check "check" eq "$(auto '.auto.node_status["n-one"].st')" '"check"' &&
+  check "says unreadable" has "$(auto '.auto.checks[0].text')" "unreadable last line"
+}
+
+test_timeline_from_merges() {
+  mkrepo "$T/home/dev/repo-one"
+  yq -i '.timeline.repos = ["~/dev/repo-one"]' "$T/inv.yaml"
+  run
+  check "pr item" eq "$(auto '[.auto.weeks[].items[] | select(.kind == "pr")][0] | [.num, .title, .repo]')" '[7,"Add the thing","repo-one"]'
+}
+
+test_timeline_summaries_and_skip() {
+  summary 2026-12-01 good "Good work"
+  summary 2026-12-02 skipme "Private"
+  printf '# Copy\n' > "$T/home/ai/notes/2026-12-03-session-summary-good (conflicted).md"
+  yq -i '.timeline.skip_topics = ["skipme"]' "$T/inv.yaml"
+  run
+  check "good shown" eq "$(auto '[.auto.weeks[].items[] | select(.kind == "summary") | .title]')" '["Good work"]'
+}
+
+test_timeline_window() {
+  summary 2026-11-04 old "Too old"
+  summary 2026-11-20 recent "Recent"
+  run
+  check "only recent" eq "$(auto '[.auto.weeks[].items[].title]')" '["Recent"]'
+}
+
+test_week_groups_across_year_end() {
+  SY_NOW=$(date -j -u -f '%Y-%m-%d %H:%M:%S' '2027-01-02 12:00:00' +%s); export SY_NOW
+  summary 2026-12-31 a "Last day"
+  summary 2027-01-01 b "First day"
+  run
+  check "one week" eq "$(auto '[.auto.weeks[].week]')" '["2026-12-28"]' &&
+  check "newest first" eq "$(auto '[.auto.weeks[0].items[].title]')" '["First day","Last day"]'
+}
+
+test_highlights_first_in_week() {
+  summary 2026-12-04 s "A summary"
+  yq -i '.changes = [{"date": "2026-12-01", "title": "Big change", "items": ["one"]}]' "$T/inv.yaml"
+  run
+  check "highlight first" eq "$(auto '[.auto.weeks[0].items[].kind]')" '["highlight","summary"]'
+}
+
+test_weeks_newest_first() {
+  summary 2026-11-25 a "Earlier"
+  summary 2026-12-02 b "Later"
+  run
+  check "order" eq "$(auto '[.auto.weeks[].week]')" '["2026-11-30","2026-11-23"]'
+}
+
+test_timeline_repo_missing_fails() {
+  build_then_break
+  yq -i '.timeline.repos = ["~/dev/gone"]' "$T/inv.yaml"
+  run
+  check "rc 1" eq "$RC" 1 &&
+  check "reason" has "$(frag)" "timeline repo not found: ~/dev/gone" &&
+  check "old page kept" kept_old_page
+}
+
+test_offmap_counts() {
+  printf '{"parts":[{"id":"part-x","name":"X"},{"id":"part-y","name":"Y"},{"id":"part-z","name":"Z"}]}' > "$T/setup.json"
+  export SY_SETUP_JSON="$T/setup.json"
+  run
+  check "rc 3" eq "$RC" 3 &&
+  check "offmap=1" has "$(frag)" "offmap=1" &&
+  check "lists Y" eq "$(auto '.auto.offmap')" '[{"id":"part-y","name":"Y"}]'
+}
+
+test_covers_unknown_part_fails() {
+  printf '{"parts":[{"id":"part-y","name":"Y"}]}' > "$T/setup.json"
+  export SY_SETUP_JSON="$T/setup.json"
+  run
+  check "rc 1" eq "$RC" 1 &&
+  check "reason" has "$(frag)" "node n-one: covers unknown Setup Map part part-x"
+}
+
 TESTS="test_builds_page test_unchanged_skips test_force_rebuilds test_prev_kept
 test_missing_inventory_skips test_yaml_error_keeps_old test_same_fail_no_second_notice test_success_clears_fail
 test_duplicate_id_fails test_edge_unknown_node_fails test_unknown_status_fails test_unknown_category_fails
 test_node_outside_zone_fails test_overlap_fails test_unknown_zone_fails test_health_job_not_listed_fails
 test_bad_topic_fails test_long_subtitle_fails test_bad_id_fails test_nodes_must_be_list
-test_markup_in_text_is_inert test_missing_vault_dir_warns test_template_missing_fails"
+test_markup_in_text_is_inert test_missing_vault_dir_warns test_template_missing_fails
+test_health_fail_turns_node_red test_health_warn_is_check test_worst_status_wins test_wait_not_flagged
+test_ok_shows_last_run_only test_late_hourly_job_is_check test_daily_limit_26 test_zero_limit_never_late
+test_rollback_is_fail test_unlisted_log_ignored test_health_unreadable_line test_timeline_from_merges
+test_timeline_summaries_and_skip test_timeline_window test_week_groups_across_year_end
+test_highlights_first_in_week test_weeks_newest_first test_timeline_repo_missing_fails test_offmap_counts
+test_covers_unknown_part_fails"
 
 for t in $TESTS; do
   setup

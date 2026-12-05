@@ -42,6 +42,9 @@ TEMPLATE="${SY_TEMPLATE:-$HERE/system-template.html}"
 SITE="${SY_SITE:-$HOME/ai/setup-map/site/system}"
 VAULT_COPY="${SY_VAULT_COPY:-$HOME/syncshared/AI-Vault/10-AI-Stack/system-map.html}"
 STATE="${SY_STATE:-$HOME/ai/setup-map/state/system}"
+SETUP_JSON="${SY_SETUP_JSON:-}"
+SHOME="${SY_HOME:-$HOME}"
+NOW="${SY_NOW:-$(date +%s)}"
 NOTIFY="${SM_NOTIFY:-notify_osascript}"
 FORCE=0
 [ "${1:-}" = "--force" ] && FORCE=1
@@ -120,7 +123,106 @@ problem=$(printf '%s' "$json" | jq -r "$VALIDATE" 2>&1) || fail "invalid invento
 [ -n "$problem" ] && fail "$problem"
 
 # ---------- 2. Automatic parts ----------
-auto='{"health":[],"node_status":{},"checks":[],"weeks":[],"offmap":[]}'
+# shellcheck disable=SC2088  # the "~" patterns are literal on purpose: they match inventory text
+expand() { case "$1" in "~") printf '%s' "$SHOME" ;; "~/"*) printf '%s/%s' "$SHOME" "${1#\~/}" ;; *) printf '%s' "$1" ;; esac; }
+
+# health_json: one object per log of each job in health_jobs (the daily health report's rules):
+# FAIL or ROLLBACK -> warn, WARN -> check, older than the job's limit (hours; 0 = never) -> check,
+# a last line without a readable timestamp -> check. WAIT and anything else -> ok.
+health_json() {
+  local job limit f base host last ts lvl why late
+  while IFS=$(printf '\t') read -r job limit; do
+    for f in "$SHOME/ai/notes/health/$job"-*.log; do
+      [ -e "$f" ] || continue
+      base=$(basename "$f" .log); host=${base#"$job"-}
+      last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1 | cut -c1-300)
+      ts=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "${last%% *}" +%s 2>/dev/null) || ts=""
+      lvl=ok; why=""; late=false
+      if [ -z "$ts" ]; then
+        lvl=check; why=unreadable
+      else
+        case "$(printf '%s' "$last" | cut -d' ' -f2)" in
+          FAIL|ROLLBACK) lvl=warn; why=fail ;;
+          WARN) lvl=check; why=warn ;;
+        esac
+        if [ "$limit" -gt 0 ] && [ $((NOW - ts)) -gt $((limit * 3600)) ]; then
+          late=true; [ "$lvl" = ok ] && { lvl=check; why=late; }
+        fi
+      fi
+      jq -n -c --arg job "$job" --arg host "$host" --arg lvl "$lvl" --arg why "$why" --arg line "$last" \
+        --argjson late "$late" --argjson age "$(( ts ? (NOW - ts) / 3600 : 0 ))" --argjson limit "$limit" \
+        '{job: $job, host: $host, level: $lvl, why: $why, line: $line, late: $late, age_h: $age, limit_h: $limit}'
+    done
+  done < <(printf '%s' "$json" | jq -r '(.health_jobs // {}) | to_entries[] | "\(.key)\t\(.value)"')
+}
+
+# timeline_json: merged pull requests in timeline.repos, session summaries in timeline.notes and
+# the hand-written highlights in "changes", from the last timeline.days days, one entry each.
+timeline_json() {
+  local days since sinceday r path notes f name topic title
+  days=$(printf '%s' "$json" | jq -r '.timeline.days // 21')
+  since=$((NOW - days * 86400)); sinceday=$(date -j -r "$since" +%Y-%m-%d)
+  while IFS= read -r r; do
+    path=$(expand "$r")
+    git -C "$path" rev-parse --git-dir >/dev/null 2>&1 || { echo "FAIL timeline repo not found: $r"; return; }
+    git -C "$path" log --merges --first-parent main --since="@$since" --format='%cs%x1f%s%x1f%b%x1e' 2>/dev/null |
+      jq -R -s -c --arg repo "$(basename "$path")" '
+        split("\u001e")[] | ltrimstr("\n") | select(test("\\S")) | split("\u001f")
+        | {date: .[0], kind: "pr", repo: $repo,
+           num: ((.[1] | capture("#(?<n>[0-9]+)").n | tonumber) // null),
+           title: ((.[2] // "") | split("\n") | map(select(test("\\S"))) | .[0] // null)}
+        | .title //= "(no title)"' || { echo "FAIL timeline: could not read git history in $r"; return; }
+  done < <(printf '%s' "$json" | jq -r '.timeline.repos // [] | .[]')
+  notes=$(expand "$(printf '%s' "$json" | jq -r '.timeline.notes // "~/ai/notes"')")
+  if [ -d "$notes" ]; then
+    for f in "$notes"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-session-summary-*.md; do
+      [ -e "$f" ] || continue
+      name=$(basename "$f" .md)
+      case "$name" in *"(conflicted)"*|*.sync-conflict-*|*" "*) continue ;; esac
+      topic=${name#????-??-??-session-summary-}
+      printf '%s' "$json" | jq -e --arg t "$topic" '(.timeline.skip_topics // []) | index($t)' >/dev/null && continue
+      [ "${name:0:10}" \< "$sinceday" ] && continue
+      title=$(head -n 1 "$f" | sed -E 's/^#+[[:space:]]*//' | cut -c1-140)
+      jq -n -c --arg d "${name:0:10}" --arg t "${title:-$topic}" '{date: $d, kind: "summary", title: $t}'
+    done
+  fi
+  printf '%s' "$json" | jq -c --arg s "$sinceday" \
+    '(.changes // [])[] | select(.date >= $s) | {date, kind: "highlight", title, items: (.items // [])}'
+}
+
+health=$(health_json | jq -s -c '.') || fail "could not read the health logs"
+tl=$(timeline_json)
+fline=$(printf '%s\n' "$tl" | grep -m 1 '^FAIL ' || true)
+[ -n "$fline" ] && fail "${fline#FAIL }"
+weeks=$(printf '%s\n' "$tl" | { grep -v '^$' || true; } | jq -s -c '
+  def monday: (. + "T00:00:00Z" | fromdateiso8601) as $t | ($t - ((((($t / 86400) | floor) + 3) % 7) * 86400)) | strftime("%Y-%m-%d");
+  def rank: {"highlight": 0, "summary": 1, "pr": 2}[.kind];
+  map(. + {week: (.date | monday)}) | group_by(.week) | map({week: .[0].week,
+    items: (sort_by(.date) | reverse | sort_by(rank) | map(del(.week)))}) | sort_by(.week) | reverse') ||
+  fail "could not build the timeline"
+
+setup='{"parts":[]}'
+if [ -n "$SETUP_JSON" ] && [ -s "$SETUP_JSON" ]; then setup=$(cat "$SETUP_JSON"); fi
+problem=$(jq -r -n --argjson i "$json" --argjson s "$setup" '
+  if ($s.parts | length) == 0 then empty else
+  [$s.parts[].id] as $ids | [$i.nodes[] | . as $n | (.covers // [])[] | select(. as $c | $ids | index($c) | not)
+    | "node \($n.id): covers unknown Setup Map part \(.)"] | .[0] // empty end') || fail "could not read the Setup Map inventory"
+[ -n "$problem" ] && fail "$problem"
+
+auto=$(jq -n -c --argjson i "$json" --argjson h "$health" --argjson w "$weeks" --argjson s "$setup" '
+  def text: "\(.job) (\(.host)): " + (if .why == "late" then "last ran \(.age_h)h ago (expected within \(.limit_h)h)"
+    elif .why == "unreadable" then "unreadable last line: \(.line)"
+    else (.line | sub("^[^ ]+ "; "")) end) | .[0:140];
+  {health: $h,
+   node_status: ([$i.nodes[] | select(.health) | . as $n | [$h[] | select(.job as $j | $n.health | index($j))] as $hs
+     | select($hs | length > 0)
+     | {key: $n.id, value: ({lines: [$hs[] | "Last run, \(.job) (\(.host)): \(.line | .[0:200])"]}
+         + (if any($hs[]; .level == "warn") then {st: "warn"} elif any($hs[]; .level == "check") then {st: "check"} else {} end))}]
+     | from_entries),
+   checks: [$h[] | select(.level != "ok") | {job, host, text: text}],
+   weeks: $w,
+   offmap: ([($i.nodes[] | (.covers // [])[]), ($i.not_shown // [])[]] as $c
+     | [$s.parts[] | select(.id as $p | $c | index($p) | not) | {id, name}])}') || fail "could not combine the automatic data"
 
 counts=$(jq -r -n --argjson i "$json" --argjson a "$auto" \
   '"nodes=\($i.nodes | length) edges=\($i.edges // [] | length) offmap=\($a.offmap | length) checks=\($a.checks | length)"')
