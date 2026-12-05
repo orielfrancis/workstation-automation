@@ -102,7 +102,7 @@ def errs:
       | "node \(.id): unknown status \(.st)" ),
   ( (.nodes // [])[] | select(((.s // "") | length) > 60) | "node \(.id): subtitle over 60 characters" ),
   ( (.health_jobs // {}) | keys[] | select(idok | not) | "bad health job name \(tojson)" ),
-  ( (.health_jobs // {}) as $H | (.nodes // [])[] | . as $n | (.health // [])[] as $j
+  ( (.health_jobs // {}) as $H | (.nodes // [])[] | . as $n | (.health // [])[] | sub("@.*$"; "") as $j
       | select($H | has($j) | not) | "node \($n.id): health job \($j) is not in health_jobs" ),
   ( [(.nodes // [])[].id] as $ids | (.edges // [])[] | . as $e
       | if ($e | type) != "array" or ($e | length) < 3 then "edge \($e | tojson): use [from, to, category, label]"
@@ -209,12 +209,13 @@ problem=$(jq -r -n --argjson i "$json" --argjson s "$setup" '
     | "node \($n.id): covers unknown Setup Map part \(.)"] | .[0] // empty end') || fail "could not read the Setup Map inventory"
 [ -n "$problem" ] && fail "$problem"
 
+# A node's health entry is "job" (every machine's log of that job) or "job@host" (one machine's).
 auto=$(jq -n -c --argjson i "$json" --argjson h "$health" --argjson w "$weeks" --argjson s "$setup" '
   def text: "\(.job) (\(.host)): " + (if .why == "late" then "last ran \(.age_h)h ago (expected within \(.limit_h)h)"
     elif .why == "unreadable" then "unreadable last line: \(.line)"
     else (.line | sub("^[^ ]+ "; "")) end) | .[0:140];
   {health: $h,
-   node_status: ([$i.nodes[] | select(.health) | . as $n | [$h[] | select(.job as $j | $n.health | index($j))] as $hs
+   node_status: ([$i.nodes[] | select(.health) | . as $n | [$h[] | select(.job as $j | .host as $o | $n.health | any(. == $j or . == "\($j)@\($o)"))] as $hs
      | select($hs | length > 0)
      | {key: $n.id, value: ({lines: [$hs[] | "Last run, \(.job) (\(.host)): \(.line | .[0:200])"]}
          + (if any($hs[]; .level == "warn") then {st: "warn"} elif any($hs[]; .level == "check") then {st: "check"} else {} end))}]

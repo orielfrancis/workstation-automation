@@ -400,6 +400,22 @@ test_covers_unknown_part_fails() {
   check "reason" has "$(frag)" "node n-one: covers unknown Setup Map part part-x"
 }
 
+test_health_host_limits_node() {
+  yq -i '.nodes[0].health = ["job-a@host1"]' "$T/inv.yaml"
+  logline job-a host1 1 OK fine; logline job-a host2 1 FAIL broken
+  run
+  check "other host ignored" eq "$(auto '.auto.node_status["n-one"].st // "none"')" '"none"' &&
+  check "one line" eq "$(auto '.auto.node_status["n-one"].lines | length')" 1 &&
+  check "still in checks" has "$(auto '.auto.checks[0].text')" "job-a (host2)"
+}
+
+test_health_host_job_must_be_listed() {
+  build_then_break
+  yq -i '.nodes[0].health = ["job-q@host1"]' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "node n-one: health job job-q is not in health_jobs"
+}
+
 TESTS="test_builds_page test_unchanged_skips test_force_rebuilds test_prev_kept
 test_missing_inventory_skips test_yaml_error_keeps_old test_same_fail_no_second_notice test_success_clears_fail
 test_duplicate_id_fails test_edge_unknown_node_fails test_unknown_status_fails test_unknown_category_fails
@@ -411,7 +427,7 @@ test_ok_shows_last_run_only test_late_hourly_job_is_check test_daily_limit_26 te
 test_rollback_is_fail test_unlisted_log_ignored test_health_unreadable_line test_timeline_from_merges
 test_timeline_summaries_and_skip test_timeline_window test_week_groups_across_year_end
 test_highlights_first_in_week test_weeks_newest_first test_timeline_repo_missing_fails test_offmap_counts
-test_covers_unknown_part_fails"
+test_covers_unknown_part_fails test_health_host_limits_node test_health_host_job_must_be_listed"
 
 for t in $TESTS; do
   setup
