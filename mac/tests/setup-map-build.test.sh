@@ -29,6 +29,7 @@ setup() {
   export SM_INVENTORY="$T/inv.yaml" SM_SITE="$T/site" SM_VAULT_COPY="$T/vault/setup-map.html" \
     SM_STATE="$T/state" SM_LOG="$T/build.log" SM_NOTIFY="$T/notify.sh" SM_HOME="$T/home"
   export SM_TEMPLATE="$HERE/../setup-map/template.html"
+  export SM_SERVE_URL=""   # page-server check off, except in the tests that turn it on
 }
 
 run() { /bin/bash "$SCRIPT" "$@" >/dev/null 2>&1; }
@@ -263,6 +264,59 @@ test_obsidian_dirs() {
   check "files ignored" hasnt "$(page)" 'obsidian:loose-file'
 }
 
+test_deployed_key_single_space() {
+  # auto-deploy writes "deployed <path>" with ONE space in the hour a file is installed
+  printf 'deployed ~/ai/sysadmin/z.sh  (new file)\nWOULD DEPLOY  ~/ai/sysadmin/w.sh\nERROR    mac/x.sh is missing from the repo\nrepo: /Users/someone/dev at abc\n' \
+    > "$T/home/ai/notes/health/auto-deploy-host-a.status"
+  run
+  check "deployed key" has "$(page)" '"deployed:~/ai/sysadmin/z.sh"' &&
+  check "would-deploy key" has "$(page)" '"deployed:~/ai/sysadmin/w.sh"' &&
+  check "header line ignored" hasnt "$(page)" 'deployed:/Users/someone'
+}
+
+# ---------- Page server check ----------
+
+test_serve_check_ok_when_page_answers() {
+  run   # first build creates the page
+  SM_SERVE_URL="file://$T/site/index.html" run --force
+  check "no serve warning" hasnt "$(last_line)" "page server" &&
+  check "still OK" has "$(last_line)" "OK rebuilt"
+}
+
+test_serve_check_warns_when_down() {
+  SM_SERVE_URL="http://127.0.0.1:1/" run; rc=$?
+  check "exit 0" eq "$rc" 0 &&
+  check "WARN line" has "$(last_line)" "WARN rebuilt" &&
+  check "reason named" has "$(last_line)" "page server not answering at http://127.0.0.1:1/" &&
+  check "page still built" test -s "$T/site/index.html"
+}
+
+test_serve_down_notice_once() {
+  SM_SERVE_URL="http://127.0.0.1:1/" run
+  SM_SERVE_URL="http://127.0.0.1:1/" run
+  n1=$(grep -c 'page server' "$T/notices" 2>/dev/null)
+  SM_SERVE_URL="file://$T/site/index.html" run   # answering again: resets
+  SM_SERVE_URL="http://127.0.0.1:1/" run
+  n2=$(grep -c 'page server' "$T/notices" 2>/dev/null)
+  check "one notice for two down runs" eq "$n1" 1 &&
+  check "notice again after recovery" eq "$n2" 2
+}
+
+test_serve_check_large_page_ok() {
+  # the marker comes early in a page larger than a pipe buffer (the real page is ~58 KB)
+  mkdir -p "$T/big"
+  { echo '<script>window.SETUP_MAP = {};</script>'; head -c 300000 /dev/zero | tr '\0' 'x'; } \
+    > "$T/big/index.html"
+  SM_SERVE_URL="file://$T/big/index.html" run
+  check "no serve warning" hasnt "$(last_line)" "page server"
+}
+
+test_serve_check_needs_page_content() {
+  mkdir -p "$T/other"; printf 'not the map\n' > "$T/other/index.html"
+  SM_SERVE_URL="file://$T/other/index.html" run
+  check "wrong content warns" has "$(last_line)" "page server not answering"
+}
+
 TESTS="test_builds_page_from_valid_inventory test_unchanged_inputs_skip_rebuild test_force_rebuilds
 test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fails
 test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
@@ -271,7 +325,9 @@ test_rule_connection_type_accepted test_unknown_connection_type_fails
 test_extra_yaml_document_named test_trailing_document_marker_ok test_id_with_space_named test_numeric_id_named
 test_lands_in_must_be_list test_match_must_be_list test_backup_to_must_be_list
 test_unmapped_launchd_agent test_unmapped_notice_only_on_rise test_ignore_list_suppresses
-test_missing_part_reported test_log_key_strips_known_host test_deployed_key_from_status test_obsidian_dirs"
+test_missing_part_reported test_log_key_strips_known_host test_deployed_key_from_status test_obsidian_dirs
+test_deployed_key_single_space test_serve_check_ok_when_page_answers test_serve_check_warns_when_down
+test_serve_down_notice_once test_serve_check_needs_page_content test_serve_check_large_page_ok"
 
 for t in $TESTS; do
   setup
