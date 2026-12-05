@@ -77,6 +77,8 @@ docs=$(printf '%s\n' "$json" | grep -c .)
 VALIDATE='
 def idok: type == "string" and test("^[A-Za-z0-9._-]+$");
 def among($set): . as $v | ($set | index($v)) != null;
+def textlist: type == "array" and all(.[]; type == "string");
+def whole: type == "number" and . >= 0 and . == floor;
 def shape:
   ( ["zones", "nodes", "edges", "rules", "changes", "not_shown", "start_here", "legend"][] as $k
       | select(has($k) and .[$k] != null and (.[$k] | type) != "array") | "\($k) must be a list" ),
@@ -84,7 +86,34 @@ def shape:
   ( if (.health_jobs // {} | type) != "object" then "health_jobs must be a map of job: hours" else empty end ),
   ( if (.timeline // {} | type) != "object" then "timeline must be a map" else empty end ),
   ( if (.timeline.skip_topics // [] | type) != "array" then "timeline.skip_topics must be a list" else empty end ),
-  ( (.nodes // [])[] | select(type != "object") | "nodes must be a list of maps" );
+  ( (.nodes // [])[] | select(type != "object") | "nodes must be a list of maps" ),
+  ( (.zones // [])[] | select(type == "object") | select([.x, .y, .w, .h] | all(type == "number") | not)
+      | "zone \(.id): x, y, w and h must be numbers" ),
+  ( (.zones // [])[] | select(type == "object") | . as $z | ("notes", "subheads") as $k
+      | select(($z[$k] // []) | type != "array") | "zone \($z.id): \($k) must be a list" ),
+  ( (.nodes // [])[] | select(type == "object") | select([.x, .y, .w, .h] | all(type == "number") | not)
+      | "node \(.id): x, y, w and h must be numbers" ),
+  ( (.nodes // [])[] | select(type == "object") | select((.d // []) | textlist | not)
+      | "node \(.id): d must be a list of text" ),
+  ( (.nodes // [])[] | select(type == "object") | . as $n | ("health", "covers") as $k
+      | select(($n[$k] // []) | textlist | not) | "node \($n.id): \($k) must be a list" ),
+  ( if (.status_cards // {} | type) != "object" then "status_cards must be a map of lists"
+    else (.status_cards // {}) | to_entries[] | select(.value | textlist | not)
+      | "status_cards.\(.key) must be a list of text" end ),
+  ( ("tiers", "access") as $k | .[$k] | select(. != null)
+      | if type != "object" or ((.head // []) | type) != "array" then "\($k) must have a head list and rows"
+        elif (.rows | type) != "array" or any(.rows[]; type != "array") then "\($k).rows must be a list of rows"
+        else empty end ),
+  ( (.changes // [])[] | if type != "object" then "changes must be a list of maps"
+      elif (.items // []) | textlist | not then "changes: items must be a list of text" else empty end ),
+  ( ("rules", "start_here", "legend") as $k | (.[$k] // [])[] | select(type != "object") | "\($k) must be a list of maps" ),
+  ( if (.health_jobs // {} | type) == "object" then (.health_jobs // {}) | to_entries[] | select(.value | whole | not)
+      | "health_jobs: \(.key) must be a whole number of hours" else empty end ),
+  ( if (.timeline // {} | type) == "object" then
+      ( (.timeline.days // 21) | select(whole | not) | "timeline.days must be a whole number" ),
+      ( (.timeline.repos // []) | select(textlist | not) | "timeline.repos must be a list of paths" ),
+      ( (.timeline.notes // "") | select(type != "string") | "timeline.notes must be a path" )
+    else empty end );
 def errs:
   ( (.zones // [])[], (.nodes // [])[] | select(.id | idok | not)
       | "bad id \(.id | tojson): use only letters, digits, dots, dashes and underscores" ),
@@ -129,21 +158,27 @@ expand() { case "$1" in "~") printf '%s' "$SHOME" ;; "~/"*) printf '%s/%s' "$SHO
 # health_json: one object per log of each job in health_jobs (the daily health report's rules):
 # FAIL or ROLLBACK -> warn, WARN -> check, older than the job's limit (hours; 0 = never) -> check,
 # a last line without a readable timestamp -> check. WAIT and anything else -> ok.
+TS_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{4}$'
 health_json() {
-  local job limit f base host last ts lvl why late
+  local job limit f base host last first ts lvl why late
   while IFS=$(printf '\t') read -r job limit; do
     for f in "$SHOME/ai/notes/health/$job"-*.log; do
       [ -e "$f" ] || continue
       base=$(basename "$f" .log); host=${base#"$job"-}
-      last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1 | cut -c1-300)
-      ts=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "${last%% *}" +%s 2>/dev/null) || ts=""
+      # The same last line the daily health report reads (tail -n 1, blank lines included).
+      last=$(tail -n 1 "$f" | cut -c1-300)
+      first=${last%% *}; ts=""
+      if [[ $first =~ $TS_RE ]] && [ "$first" != "$last" ] && [ -n "${last#* }" ]; then
+        ts=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "$first" +%s 2>/dev/null) || ts=""
+      fi
       lvl=ok; why=""; late=false
       if [ -z "$ts" ]; then
         lvl=check; why=unreadable
       else
-        case "$(printf '%s' "$last" | cut -d' ' -f2)" in
-          FAIL|ROLLBACK) lvl=warn; why=fail ;;
-          WARN) lvl=check; why=warn ;;
+        # Like the report: FAIL or ROLLBACK anywhere in the line, or as the level word.
+        case "$last" in
+          *" FAIL "*|*" ROLLBACK "*|*" FAIL"|*" ROLLBACK") lvl=warn; why=fail ;;
+          *" WARN "*|*" WARN") lvl=check; why=warn ;;
         esac
         if [ "$limit" -gt 0 ] && [ $((NOW - ts)) -gt $((limit * 3600)) ]; then
           late=true; [ "$lvl" = ok ] && { lvl=check; why=late; }
@@ -211,16 +246,24 @@ problem=$(jq -r -n --argjson i "$json" --argjson s "$setup" '
 
 # A node's health entry is "job" (every machine's log of that job) or "job@host" (one machine's).
 auto=$(jq -n -c --argjson i "$json" --argjson h "$health" --argjson w "$weeks" --argjson s "$setup" '
+  # A health entry is "job" (the log of every machine) or "job@host" (one machine only).
+  def matches($entries): .job as $j | .host as $o | $entries | any(. == $j or . == "\($j)@\($o)");
+  def nolog: . as $e | [$h[] | select([$e] as $one | matches($one))] | length == 0;
   def text: "\(.job) (\(.host)): " + (if .why == "late" then "last ran \(.age_h)h ago (expected within \(.limit_h)h)"
     elif .why == "unreadable" then "unreadable last line: \(.line)"
     else (.line | sub("^[^ ]+ "; "")) end) | .[0:140];
   {health: $h,
-   node_status: ([$i.nodes[] | select(.health) | . as $n | [$h[] | select(.job as $j | .host as $o | $n.health | any(. == $j or . == "\($j)@\($o)"))] as $hs
-     | select($hs | length > 0)
-     | {key: $n.id, value: ({lines: [$hs[] | "Last run, \(.job) (\(.host)): \(.line | .[0:200])"]}
-         + (if any($hs[]; .level == "warn") then {st: "warn"} elif any($hs[]; .level == "check") then {st: "check"} else {} end))}]
+   node_status: ([$i.nodes[] | select(.health) | . as $n | [$h[] | select(matches($n.health))] as $hs
+     | [$n.health[] | select(nolog)] as $miss
+     | select(($hs | length) + ($miss | length) > 0)
+     | {key: $n.id, value: ({lines: ([$hs[] | "Last run, \(.job) (\(.host)): \(.line | .[0:200])"]
+           + [$miss[] | "No health log found for \(.)"])}
+         + (if any($hs[]; .level == "warn") then {st: "warn"}
+            elif any($hs[]; .level == "check") or ($miss | length) > 0 then {st: "check"} else {} end))}]
      | from_entries),
-   checks: [$h[] | select(.level != "ok") | {job, host, text: text}],
+   checks: ([$h[] | select(.level != "ok") | {job, host, text: text}]
+     + ([$i.nodes[] | (.health // [])[] | select(nolog)] | unique
+        | map({job: ., host: "", text: "\(.): no health log found"}))),
    weeks: $w,
    offmap: ([($i.nodes[] | (.covers // [])[]), ($i.not_shown // [])[]] as $c
      | [$s.parts[] | select(.id as $p | $c | index($p) | not) | {id, name}])}') || fail "could not combine the automatic data"

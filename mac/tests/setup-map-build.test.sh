@@ -389,7 +389,9 @@ test_real_system_stage_end_to_end() {
   # the real system-map-build.sh with its made-up fixture, built beside the Setup Map
   cp "$HERE/fixtures/system-map.sample.yaml" "$T/sys.yaml"
   yq -i '.nodes[0].covers = ["agent-one"] | .not_shown = ["store-rnd", "store-cloud"]' "$T/sys.yaml"
-  mkdir -p "$T/sysvault"
+  mkdir -p "$T/sysvault" "$T/home/ai/notes/health"
+  printf '%s OK fine\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" > "$T/home/ai/notes/health/job-a-host1.log"
+  yq -i '.ignore += ["log:job-a-host1"]' "$T/inv.yaml"   # the Setup Map's drift check sees the log too
   export SM_SYSTEM_SCRIPT="$HERE/../scripts/system-map-build.sh" SY_INVENTORY="$T/sys.yaml" \
     SY_SITE="$T/site/system" SY_STATE="$T/state/system" SY_VAULT_COPY="$T/sysvault/system-map.html" \
     SY_HOME="$T/home" SY_TEMPLATE="$HERE/../setup-map/system-template.html"

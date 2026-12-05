@@ -29,6 +29,7 @@ setup() {
     SY_STATE="$T/state" SY_HOME="$T/home" SM_NOTIFY="$T/notify.sh" SY_SETUP_JSON=""
   export SY_TEMPLATE="$HERE/../setup-map/system-template.html"
   export SY_NOW="$NOW0"
+  logline job-a host1 0 OK baseline   # n-one's health job has a fresh log unless a test says otherwise
 }
 
 # run [ARGS]: build; the fragment goes to $T/out, the exit code to $RC
@@ -416,6 +417,97 @@ test_health_host_job_must_be_listed() {
   check "reason" has "$(frag)" "node n-one: health job job-q is not in health_jobs"
 }
 
+# ---------- Final review fixes ----------
+
+test_cards_must_be_lists() {
+  build_then_break
+  yq -i '.status_cards.ok = "fine"' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "status_cards.ok must be a list of text" && check "old page kept" kept_old_page
+}
+
+test_node_details_must_be_list() {
+  build_then_break
+  yq -i '.nodes[0].d = "one line"' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "node n-one: d must be a list of text"
+}
+
+test_node_size_must_be_numbers() {
+  build_then_break
+  yq -i 'del(.nodes[0].w)' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "node n-one: x, y, w and h must be numbers"
+}
+
+test_table_rows_must_be_lists() {
+  build_then_break
+  yq -i '.tiers = {"head": ["a"], "rows": ["not a row"]}' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "tiers.rows must be a list of rows"
+}
+
+test_change_items_must_be_list() {
+  build_then_break
+  yq -i '.changes = [{"date": "2026-12-01", "title": "x", "items": "y"}]' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "changes: items must be a list of text"
+}
+
+test_health_hours_must_be_whole() {
+  build_then_break
+  yq -i '.health_jobs.job-a = "3h"' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "health_jobs: job-a must be a whole number of hours"
+}
+
+test_timeline_days_must_be_whole() {
+  build_then_break
+  yq -i '.timeline.days = "3w"' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "timeline.days must be a whole number"
+}
+
+test_timeline_repos_must_be_list() {
+  build_then_break
+  yq -i '.timeline.repos = "~/repo"' "$T/inv.yaml"
+  run
+  check "reason" has "$(frag)" "timeline.repos must be a list of paths"
+}
+
+test_health_entry_without_log_is_check() {
+  yq -i '.nodes[0].health = ["job-a@nohost"]' "$T/inv.yaml"
+  run
+  check "rc 0" eq "$RC" 0 &&
+  check "node check" eq "$(auto '.auto.node_status["n-one"].st')" '"check"' &&
+  check "says no log" has "$(auto '.auto.checks[0].text')" "job-a@nohost: no health log found"
+}
+
+test_blank_last_line_is_unreadable() {
+  printf '\n' >> "$T/home/ai/notes/health/job-a-host1.log"
+  run
+  check "check" eq "$(auto '.auto.node_status["n-one"].st')" '"check"' &&
+  check "says unreadable" has "$(auto '.auto.checks[0].text')" "unreadable last line"
+}
+
+test_timestamp_with_junk_is_unreadable() {
+  printf '%sjunk OK fine\n' "$(ts_ago 0)" >> "$T/home/ai/notes/health/job-a-host1.log"
+  run
+  check "says unreadable" has "$(auto '.auto.checks[0].text')" "unreadable last line"
+}
+
+test_timestamp_only_is_unreadable() {
+  printf '%s\n' "$(ts_ago 0)" >> "$T/home/ai/notes/health/job-a-host1.log"
+  run
+  check "says unreadable" has "$(auto '.auto.checks[0].text')" "unreadable last line"
+}
+
+test_fail_anywhere_in_line_is_red() {
+  logline job-a host1 0 OK rebuilt but FAIL in a later step
+  run
+  check "red" eq "$(auto '.auto.node_status["n-one"].st')" '"warn"'
+}
+
 TESTS="test_builds_page test_unchanged_skips test_force_rebuilds test_prev_kept
 test_missing_inventory_skips test_yaml_error_keeps_old test_same_fail_no_second_notice test_success_clears_fail
 test_duplicate_id_fails test_edge_unknown_node_fails test_unknown_status_fails test_unknown_category_fails
@@ -427,7 +519,12 @@ test_ok_shows_last_run_only test_late_hourly_job_is_check test_daily_limit_26 te
 test_rollback_is_fail test_unlisted_log_ignored test_health_unreadable_line test_timeline_from_merges
 test_timeline_summaries_and_skip test_timeline_window test_week_groups_across_year_end
 test_highlights_first_in_week test_weeks_newest_first test_timeline_repo_missing_fails test_offmap_counts
-test_covers_unknown_part_fails test_health_host_limits_node test_health_host_job_must_be_listed"
+test_covers_unknown_part_fails test_health_host_limits_node test_health_host_job_must_be_listed
+test_cards_must_be_lists test_node_details_must_be_list test_node_size_must_be_numbers
+test_table_rows_must_be_lists test_change_items_must_be_list test_health_hours_must_be_whole
+test_timeline_days_must_be_whole test_timeline_repos_must_be_list test_health_entry_without_log_is_check
+test_blank_last_line_is_unreadable test_timestamp_with_junk_is_unreadable test_timestamp_only_is_unreadable
+test_fail_anywhere_in_line_is_red"
 
 for t in $TESTS; do
   setup
