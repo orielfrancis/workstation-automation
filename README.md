@@ -201,11 +201,16 @@ deleted.
   7 days earlier. A file can never be deleted without a week's warning, even
   if the timer didn't run for a while.
 - Empty folders inside `_to_delete` are removed.
+- A reminder counts only once the pop-up was actually shown. If nobody is
+  logged in to the desktop, the pop-up can't appear: the file is not marked,
+  the run logs a WARN, and the next day's run tries again.
 
 Age is measured from when the file **arrived** in the folder (ctime), not from
 its modified time; `mv` keeps the old modified time.
 
-State and log: `~/.local/state/clean-to-delete/` (`notified` and `deleted.log`).
+State: `~/.local/state/clean-to-delete/` (`notified` and `deleted.log`).
+Run log: `~/ai/notes/health/clean-to-delete-<host>.log`, one line per run; the
+health report flags it when it says WARN or is older than 26 hours.
 Preview without changing anything:
 
 ```bash
@@ -269,7 +274,10 @@ logs, notices and reports say what happened.
 - **"Needs you".** The health report ends with a fixed (not AI-written)
   `## Needs you (N)` list: drift, failing or stalled jobs (no run for over 3
   hours), Claude Desktop failures or rollbacks, PRs waiting for review and
-  failed user services. A notice is sent when N > 0. The weekly and monthly
+  failed user services. If nobody is logged in to the desktop, a "Log in on
+  the desktop" line comes first: pCloud (which brings the Mac's logs), the
+  GitHub login kept in the keyring and pop-ups all wait for a login, so the
+  other items are often knock-on effects. A notice is sent when N > 0. The weekly and monthly
   briefs repeat the newest list and mention deploys, updates and rollbacks.
 - **Claude Desktop auto-update.** Daily at 04:20,
   `claude-desktop-appimage.sh auto-update` installs a newer release only if
