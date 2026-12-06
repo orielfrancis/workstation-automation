@@ -4,16 +4,32 @@
 #   Day 21: delete, but only if the reminder went out 7+ days earlier.
 # Age = ctime (when the file arrived in the folder). mv and cp -p keep the
 # old mtime, so mtime would make freshly moved files look old.
+# A reminder counts only once it was actually shown. If no one is logged in
+# to the desktop, notify-send fails: the file is not marked, the run logs a
+# WARN, and tomorrow's run tries again (fixed 2026-12-05; before that, one
+# failed pop-up stopped the script and the file still counted as reminded).
 # Usage: clean-to-delete.sh [--dry-run]
+# Log:   ~/ai/notes/health/clean-to-delete-<host>.log, one line per run
+#        (the health report reads it); deletions also go to deleted.log.
 set -euo pipefail
 DIR="$HOME/ai/_to_delete"
 STATE="$HOME/.local/state/clean-to-delete"
 NOTIFIED="$STATE/notified"   # lines: <epoch-notified><TAB><path>
-LOG="$STATE/deleted.log"
+DELETED_LOG="$STATE/deleted.log"
+RUN_LOG="$HOME/ai/notes/health/clean-to-delete-$(hostname -s).log"
 DRY=0; [[ "${1:-}" == --dry-run ]] && DRY=1
 mkdir -p "$STATE"; touch "$NOTIFIED"
-[[ -d "$DIR" ]] || exit 0
 now=$(date +%s)
+
+log() {  # one line per run, same format as the Mac's clean-to-delete log
+  if (( DRY )); then echo "LOG: $1"; return; fi
+  mkdir -p "$(dirname "$RUN_LOG")"
+  printf '%s %s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$1" >> "$RUN_LOG"
+}
+notify() {  # returns non-zero if the pop-up could not be shown
+  notify-send "$@" 2>/dev/null
+}
+[[ -d "$DIR" ]] || { log "OK no _to_delete folder"; exit 0; }
 
 notified_at() { awk -F'\t' -v p="$1" '$2 == p {print $1; exit}' "$NOTIFIED"; }
 
@@ -23,33 +39,51 @@ while IFS= read -r -d '' f; do
   t=$(notified_at "$f")
   [[ -n "$t" ]] && (( now - t >= 7*86400 - 3600 )) || continue
   if (( DRY )); then echo "would delete: $f"; else
-    printf '%s deleted %s\n' "$(date -Is)" "$f" >> "$LOG"; rm -f -- "$f"; fi
+    printf '%s deleted %s\n' "$(date -Is)" "$f" >> "$DELETED_LOG"
+    rm -f -- "$f"; fi
   deleted=$((deleted + 1))
 done < <(find "$DIR" -mindepth 1 -type f -ctime +20 -print0)
 (( DRY )) || find "$DIR" -mindepth 1 -type d -empty -delete
 if (( deleted && ! DRY )); then
-  notify-send -i user-trash-full "_to_delete cleanup" \
-    "Deleted $deleted file(s) that were in _to_delete for 21+ days."
+  # Not critical: deleted.log and the run log record the deletion anyway.
+  notify -i user-trash-full "_to_delete cleanup" \
+    "Deleted $deleted file(s) that were in _to_delete for 21+ days." || true
 fi
 
-# 2. One-time reminder for files 14+ days in the folder
+# 2. One-time reminder for files 14+ days in the folder.
+#    Mark them as reminded only after the pop-up was shown.
 new=()
 while IFS= read -r -d '' f; do
   [[ -n "$(notified_at "$f")" ]] && continue
   new+=("$f")
-  (( DRY )) || printf '%s\t%s\n' "$now" "$f" >> "$NOTIFIED"
 done < <(find "$DIR" -mindepth 1 -type f -ctime +13 -print0)
+reminded=0; unshown=0
 if (( ${#new[@]} )); then
   list=$(printf '%s\n' "${new[@]##*/}" | head -10)
-  if (( DRY )); then printf 'would remind:\n%s\n' "$list"; else
-    notify-send -u critical -i user-trash "_to_delete: review within 7 days" \
+  if (( DRY )); then
+    printf 'would remind:\n%s\n' "$list"; reminded=${#new[@]}
+  elif notify -u critical -i user-trash "_to_delete: review within 7 days" \
       "${#new[@]} file(s) will be deleted in about 7 days:
-$list"; fi
+$list"; then
+    for f in "${new[@]}"; do printf '%s\t%s\n' "$now" "$f" >> "$NOTIFIED"; done
+    reminded=${#new[@]}
+  else
+    unshown=${#new[@]}
+  fi
 fi
 
 # 3. Forget reminders for files that no longer exist
 if (( ! DRY )); then
   awk -F'\t' 'system("test -e \"" $2 "\"") == 0' "$NOTIFIED" > "$NOTIFIED.tmp"
   mv "$NOTIFIED.tmp" "$NOTIFIED"
+fi
+
+total=$(find "$DIR" -mindepth 1 -type f | wc -l)
+msg="$total file(s) in _to_delete; deleted $deleted; reminders shown $reminded"
+if (( unshown )); then
+  why="(nobody logged in to the desktop?), will retry tomorrow"
+  log "WARN $msg; reminder for $unshown file(s) could not be shown $why"
+else
+  log "OK $msg"
 fi
 exit 0

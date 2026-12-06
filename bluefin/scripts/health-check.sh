@@ -49,6 +49,8 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   run "Firmware updates (fwupd)"        fwupdmgr get-updates --no-unreported-check
   run "Tailscale"                       tailscale status
   run "pCloud processes (should be exactly one client)" bash -c 'ps -eo pid,etime,stat,args | grep -i "[p]cloud" || echo "NO sync client process found"'
+  # shellcheck disable=SC2016
+  run "Desktop login (pCloud, the keyring's GitHub login and pop-ups need one)" bash -c 'd=$(loginctl show-user "$USER" -p Display --value 2>/dev/null); if [ -n "$d" ]; then echo "logged in: graphical session $d"; else echo "NOT LOGGED IN to the desktop (last boot $(uptime -s))"; fi'
   run "pCloud autostart entries"        bash -c 'ls -1 ~/.config/autostart 2>/dev/null | grep -i "[c]loud" || echo "none"'
   run "Top 10 processes by memory"      bash -c 'ps -eo pid,comm,%mem,%cpu --sort=-%mem | head -n 11'
   run "Claude Code version"             "$CLAUDE" --version
@@ -92,6 +94,7 @@ Then 'Action items': exact commands for the owner to run, what each does, and wh
 Never suggest dnf or rpm-ostree install; use flatpak, brew or distrobox. Never suggest ujust update or rpm-ostree reset: layered packages (brave-origin-nightly, espanso) make bootc refuse and reset would remove them. For OS updates suggest rpm-ostree upgrade (uupd already falls back to it nightly). \
 Flag: any filesystem above 80 percent, failed units, repeated journal errors, a staged rpm-ostree deployment waiting for reboot, \
 firmware updates, battery full-charge capacity below 80 percent of design, high temperatures, Tailscale logged out or stopped, pCloud not running. \
+If the Desktop login section says NOT LOGGED IN, say so in the Status sentence: pCloud (which brings the Mac's logs), the GitHub login kept in the keyring (ai-config pull, pull-request check) and desktop pop-ups all wait for a login, so stale Mac logs and those failures are most likely knock-on effects. \
 The owner sometimes reboots on purpose (updates, maintenance). Treat a reboot as deliberate and OK when the shutdown history or the previous boot's last log lines show an orderly shutdown; \
 flag a reboot only when it looks unclean (no shutdown record, crash, panic, watchdog, power loss). \
 Known noise to list as Info, not Attention: SELinux denials for lsblk under bootupd_t (logged only, permissive) and chcon mac_admin under tuned_t (Fedora policy gap), \
@@ -170,6 +173,10 @@ age_hours() {  # age in hours of a log line's leading ISO timestamp; 9999 if unr
   local t; t=$(date -d "$1" +%s 2>/dev/null) || { echo 9999; return; }
   echo $(( ($(date +%s) - t) / 3600 ))
 }
+# Nobody logged in: pCloud, the keyring and pop-ups wait for a login, so say that first.
+if sed -n '/^===== Desktop login/,/^===== /p' "$RAW" | grep -q '^NOT LOGGED IN'; then
+  need "**Log in on the desktop:** nobody is logged in to the desktop right now. pCloud (the Mac's logs), the GitHub login in the keyring (ai-config pull, PR check) and pop-ups wait for a login, so the items below may be knock-on effects."
+fi
 for f in "$OUT_DIR"/auto-deploy-*.status; do
   [ -e "$f" ] || continue
   host=$(basename "$f" .status); host=${host#auto-deploy-}
