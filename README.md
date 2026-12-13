@@ -87,6 +87,7 @@ shared/
 | `brew-update.timer` | Daily 04:30 | `brew update`: refreshes package lists, installs nothing |
 | `bluefin-health.timer` | Daily 04:45 | Read-only health report |
 | `brew-upgrade.timer` | Sundays 05:15 | `brew upgrade --formula` |
+| `stack-facts.timer` | Daily 04:35 | Reports what is installed and running to the private stack-map repo |
 | `clean-to-delete.timer` | Daily 10:00 | Reminds about, then deletes, old files in `~/ai/_to_delete` |
 | `brief-weekly.timer` | Sundays 18:00 | Short brief of the previous Sunday–Saturday |
 | `brief-monthly.timer` | 1st of month 09:00 | Short brief of the previous month |
@@ -249,6 +250,49 @@ AI-Vault/.trash
   The shell alias `pubmdnotes` runs it on every `.md` in `~/Downloads`.
   `mac/scripts/publish-notes.sh` is the Mac Mini version: it reads the macOS
   vault list and uses the Mac paths.
+
+### Stack facts: what each machine really has
+
+`shared/scripts/stack-facts.sh` runs every night on both machines (`stack-facts.timer`
+at 04:35 on Bluefin, launchd `com.oriel.stack-facts` at 02:35 on the Mac). It looks up
+what is installed and running, and pushes the result to the branch `facts` of the
+private stack-map repo, so the maps can show where the plan and the machines differ.
+
+- **What it looks up:** only the items in stack-map's `collect/<host>.yaml`. A list can
+  choose only from fixed kinds of checks. It can't hold a command, and no listed program
+  is run.
+- **What it refuses:** a field that is not in stack-map's `schema/facts.yaml`, and text
+  that looks like a secret, a private address or a path. Then it pushes nothing.
+- **Key:** each machine has its own deploy key for that one repo. `main` is protected
+  there, so the key can push facts but can't change the plan.
+- **Log:** `~/ai/notes/health/stack-facts-<host>.log`, read by the daily health report.
+  A desktop notice comes on FAIL.
+- **Try it:** `~/ai/sysadmin/stack-facts/stack-facts.sh --dry-run` prints the report and
+  writes nothing. Tests: `bash shared/tests/stack-facts.test.sh`.
+
+**Set up a machine** (once; needs `git`, `gh`, `yq`, `jq`):
+
+```
+K=~/.ssh/id_ed25519_stackmap_facts
+ssh-keygen -t ed25519 -N '' -f $K -C "facts-$(hostname -s)"
+gh repo deploy-key add $K.pub -w \
+-R OWNER/stack-map -t "facts-$(hostname -s)"
+```
+
+```
+D=~/.local/share/stack-facts/repo
+C="ssh -i $K -o IdentitiesOnly=yes -o IdentityAgent=none"
+C="$C -o BatchMode=yes -o ConnectTimeout=20"
+git -c core.sshCommand="$C" clone -b facts \
+git@github.com:OWNER/stack-map.git $D
+git -C $D config core.sshCommand "$C"
+git -C $D config user.name "stack-facts $(hostname -s)"
+git -C $D config user.email stack-facts@localhost
+git -C $D config commit.gpgsign false
+```
+
+Then add `collect/<host>.yaml` in stack-map, and install the timer or the launchd job
+(see Install).
 
 ### Automation pack: auto-deploy, drift check, "Needs you", Claude Desktop auto-update
 
@@ -468,6 +512,7 @@ install -Dm755 bluefin/scripts/obsidian-vault-check.sh ~/ai/sysadmin/obsidian/ob
 install -Dm755 bluefin/scripts/publish-notes.sh        ~/ai/sysadmin/publish-notes.sh
 install -Dm755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 install -Dm755 shared/scripts/auto-deploy.sh           ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+install -Dm755 shared/scripts/stack-facts.sh           ~/ai/sysadmin/stack-facts/stack-facts.sh
 # auto-deploy's own pull-only clone (public repo, no login), so ~/dev branches never affect deploys
 git clone https://github.com/orielfrancis/workstation-automation.git ~/.local/share/auto-deploy/workstation-automation
 
@@ -475,12 +520,12 @@ git clone https://github.com/orielfrancis/workstation-automation.git ~/.local/sh
 install -Dm644 -t ~/.config/systemd/user bluefin/systemd/*.service bluefin/systemd/*.timer
 install -Dm644 -t ~/.config/systemd/user/uresourced.service.d bluefin/systemd/uresourced.service.d/restart.conf
 systemctl --user daemon-reload
-systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer
+systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer
 # The older notify-only Claude Desktop check is replaced by claude-desktop-autoupdate.timer:
 systemctl --user disable --now claude-desktop-update-check.timer
 
 # Check
-systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer
+systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer
 ~/ai/sysadmin/auto-deploy/auto-deploy.sh ~/.local/share/auto-deploy/workstation-automation bluefin/deploy/manifest.txt --dry-run
 
 # Mac Mini (run on the Mac, from its clone of this repo)
@@ -512,6 +557,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.wintermute-vau
 install -m644 mac/launchd/com.oriel.rex-health.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.rex-health.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.rex-health, then move the plist to ~/ai/_to_delete/
+# Stack facts (after its key and clone exist, see "Stack facts" above)
+install -m644 mac/launchd/com.oriel.stack-facts.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.stack-facts.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.stack-facts, then move the plist to ~/ai/_to_delete/
 # Setup Map (after ~/dev/stack-map is cloned with its read-only deploy key; needs: brew install yq jq)
 install -m644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
@@ -554,7 +603,7 @@ files, then enable only that timer.
 ## Uninstall
 
 ```bash
-systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer
+systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer
 
 # Move the files to the holding folder instead of deleting them
 mkdir -p ~/ai/_to_delete
