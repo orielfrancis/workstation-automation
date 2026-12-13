@@ -4,7 +4,8 @@
 # The System Map is the live version of the Nov 7, 2026 "AI Workstation Stack — System Map":
 # a hand-placed map of the machines and services with status dots, plus the routing tiers,
 # who-can-see-what, project status, a "what changed recently" timeline and the rules. Its
-# hand-maintained content is an inventory in the private ai-config repo (map/system-map.yaml).
+# hand-maintained content is an inventory in the private stack-map repo (shared/system-map.yaml),
+# which setup-map-build.sh pulls first.
 # This script:
 #   1. converts the inventory from YAML to JSON (yq) and checks it (unique ids, known
 #      references, every box inside its zone and not overlapping another, short subtitles),
@@ -37,7 +38,7 @@ set -o pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-INV="${SY_INVENTORY:-$HOME/dev/ai-config/map/system-map.yaml}"
+INV="${SY_INVENTORY:-$HOME/dev/stack-map/shared/system-map.yaml}"
 TEMPLATE="${SY_TEMPLATE:-$HERE/system-template.html}"
 SITE="${SY_SITE:-$HOME/ai/setup-map/site/system}"
 VAULT_COPY="${SY_VAULT_COPY:-$HOME/syncshared/AI-Vault/10-AI-Stack/system-map.html}"

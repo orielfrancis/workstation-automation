@@ -3,7 +3,9 @@
 #
 # The Setup Map is a private, interactive page that shows how the AI stack connects: where each
 # part runs, what it talks to, and where things end up. Its source of truth is an inventory file
-# in the private ai-config repo (map/setup-map.yaml). This script:
+# in the private stack-map repo (shared/setup-map.yaml). This script:
+#   0. pulls the stack-map clone (fast-forward only, read-only deploy key). If that fails, it
+#      builds from the last good copy and the log line says WARN,
 #   1. converts the inventory from YAML to JSON (yq) and checks it (every id unique, every
 #      reference known, every journey says where it lands),
 #   2. runs a read-only drift check: things found on the machines that the inventory does not
@@ -26,12 +28,15 @@
 #            WARN ... (unmapped or missing above 0, the vault copy was skipped, or the page
 #                     server did not answer)
 #            FAIL <reason> (old page kept)
+#          " ; data=<commit>" names the stack-map commit the pages were built from.
 # Alerts:  a notice on FAIL (not repeated while the same FAIL repeats), when the number of
-#          unmapped things goes up, and when the page server stops answering (once per outage).
+#          unmapped things goes up, when the page server stops answering (once per outage), and
+#          when the pull fails: on the second network failure in a row, at once for anything else.
 # Test overrides: SM_INVENTORY, SM_TEMPLATE, SM_SITE, SM_VAULT_COPY, SM_STATE, SM_LOG,
 #          SM_NOTIFY (command called with TITLE MESSAGE), SM_HOME (root of the drift sources),
 #          SM_SERVE_URL (page-server address to check; empty skips the check),
-#          SM_SYSTEM_SCRIPT (the System Map build; empty skips it).
+#          SM_SYSTEM_SCRIPT (the System Map build; empty skips it),
+#          SM_REPO (the stack-map clone; empty skips the pull, and so does setting SM_INVENTORY).
 #          Tests: mac/tests/setup-map-build.test.sh
 # Exit:    0 on OK and WARN, 1 on FAIL.
 # macOS system bash 3.2: no mapfile, no associative arrays.
@@ -41,7 +46,9 @@ set -o pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-INV="${SM_INVENTORY:-$HOME/dev/ai-config/map/setup-map.yaml}"
+# A preview (SM_INVENTORY set) never pulls, unless SM_REPO is set as well.
+if [ -n "${SM_INVENTORY:-}" ]; then REPO="${SM_REPO-}"; else REPO="${SM_REPO-$HOME/dev/stack-map}"; fi
+INV="${SM_INVENTORY:-$REPO/shared/setup-map.yaml}"
 TEMPLATE="${SM_TEMPLATE:-$HERE/template.html}"
 SITE="${SM_SITE:-$HOME/ai/setup-map/site}"
 VAULT_COPY="${SM_VAULT_COPY:-$HOME/syncshared/AI-Vault/10-AI-Stack/setup-map.html}"
@@ -61,6 +68,48 @@ notify_osascript() {
     -e 'end run' "$1" "$2" >/dev/null 2>&1 || true
 }
 notify() { "$NOTIFY" "$1" "$2" >/dev/null 2>&1 || true; }
+# pull_stage: bring the stack-map clone up to date. It never commits, pushes, merges or repairs: a
+# clone that can't be fast-forwarded stays as it is. Sets PULL_NOTE and PULL_WARN (0 or 1).
+PULL_NOTE=""; PULL_WARN=0
+pull_problem() {  # pull_problem REASON [network]: note it; notify once per problem
+  local prev
+  PULL_WARN=1; PULL_NOTE=" ; pull failed, built from the last copy: $1"
+  prev=$(cat "$STATE/pull.problem" 2>/dev/null)
+  if [ "${2:-}" = network ]; then
+    # Quiet the first time; a notice on the second failure in a row, then quiet again.
+    case "$prev" in
+      network1) notify "Setup map" "The stack-map pull failed twice in a row: $1. The pages use the last copy. See $LOG"
+                echo network2 > "$STATE/pull.problem" ;;
+      network2) ;;
+      *) echo network1 > "$STATE/pull.problem" ;;
+    esac
+  elif [ "$prev" != "$1" ]; then
+    notify "Setup map" "The stack-map pull needs you: $1. The pages use the last copy. See $LOG"
+    printf '%s\n' "$1" > "$STATE/pull.problem"
+  fi
+}
+pull_stage() {
+  local branch out
+  [ -n "$REPO" ] || return 0
+  mkdir -p "$STATE"
+  if [ ! -d "$REPO/.git" ]; then pull_problem "no clone at $REPO"; return 0; fi
+  branch=$(git -C "$REPO" symbolic-ref --short HEAD 2>/dev/null)
+  if [ "$branch" != "main" ]; then
+    pull_problem "the clone is on branch ${branch:-(none)}, not main"
+  elif [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>&1)" ]; then
+    pull_problem "the clone has local changes, but it is pull-only"
+  elif ! out=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=20" \
+                 git -C "$REPO" fetch -q origin 2>&1); then
+    pull_problem "$(printf '%s\n' "$out" | grep -m 1 -E '^(fatal|error|ERROR|ssh):' | cut -c1-120)" network
+  elif ! git -C "$REPO" merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+    pull_problem "history on GitHub was rewritten, or the clone has its own commits"
+  elif ! git -C "$REPO" merge -q --ff-only origin/main >/dev/null 2>&1; then
+    pull_problem "git could not fast-forward the clone"
+  else
+    : > "$STATE/pull.problem"
+  fi
+  PULL_NOTE=" ; data=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)$PULL_NOTE"
+}
 # system_stage: build the System Map once per run (system-map-build.sh, which swaps its own page).
 # Sets SYS_NOTE (" ; <its log fragment>") and SYS_RC (0 OK, 3 WARN, 1 FAIL).
 SYS_DONE=0; SYS_NOTE=""; SYS_RC=0
@@ -80,7 +129,7 @@ fail() {  # fail REASON: log, notify unless the previous run failed the same way
   local prev
   prev=$(tail -n 1 "$LOG" 2>/dev/null | cut -d' ' -f2-)
   system_stage
-  log "FAIL $1$SYS_NOTE"
+  log "FAIL $1$PULL_NOTE$SYS_NOTE"
   case "$prev" in "FAIL $1"|"FAIL $1 ; "*) ;; *) notify "Setup map build failed" "$1. The old page stays live. See $LOG" ;; esac
   exit 1
 }
@@ -172,6 +221,9 @@ drift_json() {
                  | select(. as $k | $found | any(. == $k) | not) | {part: $p.id, key: .}]}'
 }
 
+# ---------- 0. Pull the data ----------
+pull_stage
+
 # ---------- 1. Read and check the inventory ----------
 [ -f "$INV" ] || fail "inventory not found: $INV"
 [ -f "$TEMPLATE" ] || fail "template not found: $TEMPLATE"
@@ -193,7 +245,7 @@ drift=$(drift_json "$json") || fail "drift check failed"
 unmapped=$(printf '%s' "$drift" | jq '.unmapped | length')
 before=$(cat "$STATE/unmapped.count" 2>/dev/null || echo 0)
 if [ "$unmapped" -gt "${before:-0}" ] 2>/dev/null; then
-  notify "Setup map" "$unmapped unmapped: $(printf '%s' "$drift" | jq -r '.unmapped[:3] | join(", ")'). Add them to map/setup-map.yaml (or its ignore list)."
+  notify "Setup map" "$unmapped unmapped: $(printf '%s' "$drift" | jq -r '.unmapped[:3] | join(", ")'). Add them to shared/setup-map.yaml in stack-map (or its ignore list)."
 fi
 printf '%s\n' "$unmapped" > "$STATE/unmapped.count"
 
@@ -271,6 +323,7 @@ case "$SYS_RC" in
   3) [ "$level" = OK ] && level=WARN ;;
 esac
 
-log "$level $action $counts$note$SYS_NOTE"
+[ "$PULL_WARN" -eq 1 ] && [ "$level" = OK ] && level=WARN
+log "$level $action $counts$note$PULL_NOTE$SYS_NOTE"
 [ "$level" = FAIL ] && exit 1
 exit 0
