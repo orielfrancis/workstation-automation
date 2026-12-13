@@ -11,6 +11,8 @@
 #      references, every box inside its zone and not overlapping another, short subtitles),
 #   2. adds the automatic parts: status from the health logs, the timeline (merged pull
 #      requests and session summaries), and Setup Map parts this page does not show yet,
+#      and the nightly facts: what each machine reported (branch facts of the stack-map clone,
+#      written by stack-facts.sh), compared with the "expect" lines of the boxes,
 #   3. puts the data into the page template and checks the result,
 #   4. only then swaps it in (the previous page is kept as index.prev.html) and copies it into
 #      the AI-Vault for offline reading.
@@ -21,11 +23,13 @@
 # Output:  ~/ai/setup-map/site/system/index.html (tailnet /map/system/), index.prev.html,
 #          and a copy at ~/syncshared/AI-Vault/10-AI-Stack/system-map.html
 # Prints one line for the caller's log:
-#            system rebuilt|unchanged nodes=N edges=N offmap=N checks=N[ ; note]
+#            system rebuilt|unchanged nodes=N edges=N offmap=N checks=N[ drift=N stale=N][ ; note]
+#            (drift: differences between plan and facts; stale: machines without a fresh report)
 #            system FAIL <reason> (old page kept)
 #            system skipped (no inventory)
-# Exit:    0 OK, 3 WARN (skipped, offmap above 0, vault copy skipped), 1 FAIL.
-# Alerts:  a notice on FAIL, not repeated while the same FAIL repeats.
+# Exit:    0 OK, 3 WARN (skipped, offmap, drift or stale above 0, vault copy skipped), 1 FAIL.
+# Alerts:  a notice on FAIL, not repeated while the same FAIL repeats, and one when drift plus
+#          stale goes up.
 # Test overrides: SY_INVENTORY, SY_TEMPLATE, SY_SITE, SY_VAULT_COPY, SY_STATE,
 #          SY_SETUP_JSON (Setup Map inventory as JSON; empty skips the cross-check),
 #          SY_HOME (root for "~" in inventory paths, the health logs and the notes),
@@ -85,6 +89,7 @@ def shape:
       | select(has($k) and .[$k] != null and (.[$k] | type) != "array") | "\($k) must be a list" ),
   ( if (.nodes | type) != "array" or (.nodes | length) == 0 then "no nodes" else empty end ),
   ( if (.health_jobs // {} | type) != "object" then "health_jobs must be a map of job: hours" else empty end ),
+  ( if (.facts // {} | type) != "object" then "facts must be a map" else empty end ),
   ( if (.timeline // {} | type) != "object" then "timeline must be a map" else empty end ),
   ( if (.timeline.skip_topics // [] | type) != "array" then "timeline.skip_topics must be a list" else empty end ),
   ( (.nodes // [])[] | select(type != "object") | "nodes must be a list of maps" ),
@@ -96,7 +101,7 @@ def shape:
       | "node \(.id): x, y, w and h must be numbers" ),
   ( (.nodes // [])[] | select(type == "object") | select((.d // []) | textlist | not)
       | "node \(.id): d must be a list of text" ),
-  ( (.nodes // [])[] | select(type == "object") | . as $n | ("health", "covers") as $k
+  ( (.nodes // [])[] | select(type == "object") | . as $n | ("health", "covers", "expect") as $k
       | select(($n[$k] // []) | textlist | not) | "node \($n.id): \($k) must be a list" ),
   ( if (.status_cards // {} | type) != "object" then "status_cards must be a map of lists"
     else (.status_cards // {}) | to_entries[] | select(.value | textlist | not)
@@ -110,6 +115,10 @@ def shape:
   ( ("rules", "start_here", "legend") as $k | (.[$k] // [])[] | select(type != "object") | "\($k) must be a list of maps" ),
   ( if (.health_jobs // {} | type) == "object" then (.health_jobs // {}) | to_entries[] | select(.value | whole | not)
       | "health_jobs: \(.key) must be a whole number of hours" else empty end ),
+  ( if (.facts // {} | type) == "object" then
+      ( (.facts.stale_hours // 72) | select(whole | not) | "facts.stale_hours must be a whole number" ),
+      ( (.facts.repo // "") | select(type != "string") | "facts.repo must be a path" )
+    else empty end ),
   ( if (.timeline // {} | type) == "object" then
       ( (.timeline.days // 21) | select(whole | not) | "timeline.days must be a whole number" ),
       ( (.timeline.repos // []) | select(textlist | not) | "timeline.repos must be a list of paths" ),
@@ -139,6 +148,13 @@ def errs:
         elif ($e[0] | among($ids) | not) then "edge \($e[0])→\($e[1]): unknown node \($e[0])"
         elif ($e[1] | among($ids) | not) then "edge \($e[0])→\($e[1]): unknown node \($e[1])"
         elif ($e[2] | among(["inf", "sync", "ctl", "msg"]) | not) then "edge \($e[0])→\($e[1]): unknown category \($e[2])"
+        else empty end ),
+  ( (.zones // [])[] | select(.host != null) | select(.host | idok | not) | "zone \(.id): bad host name" ),
+  ( (.zones // []) as $Z | (.nodes // [])[] | . as $n | (.expect // [])[] | . as $e
+      | if test("^(apps|services|models|routes)\\.[a-z0-9-]+(@[A-Za-z0-9-]+)? (installed|absent|running|stopped|present|[0-9]+)$") | not
+          then "node \($n.id): expect \($e | tojson): use an item and installed, absent, running, stopped, present or a port"
+        elif (test("@") | not) and ([$Z[] | select(.id == $n.zone) | .host][0] == null)
+          then "node \($n.id): expect \($e | tojson): its zone has no host, so add @host"
         else empty end ),
   ( (.timeline.skip_topics // [])[]
       | select(if type == "string" then (test("^[A-Za-z0-9-]+$") | not) else true end)
@@ -226,7 +242,43 @@ timeline_json() {
     '(.changes // [])[] | select(.date >= $s) | {date, kind: "highlight", title, items: (.items // [])}'
 }
 
+# facts_json: one object per machine that a box or zone names: its newest report from the branch
+# facts of the stack-map clone. A missing or damaged report is a finding, never a build failure.
+# The report is data from a machine: only the known sections are kept, and text is cut short.
+facts_json() {
+  local repo limit host raw j at t state
+  repo=$(expand "$(printf '%s' "$json" | jq -r '.facts.repo // "~/dev/stack-map"')")
+  limit=$(printf '%s' "$json" | jq -r '.facts.stale_hours // 72')
+  while IFS= read -r host; do
+    [ -n "$host" ] || continue
+    state=ok; j=""; t=0
+    raw=$(git -C "$repo" show "origin/facts:machines/$host.yaml" 2>/dev/null | head -c 100000)
+    if [ -z "$raw" ]; then state=missing
+    else
+      j=$(printf '%s\n' "$raw" | yq -o=json -I=0 '.' 2>/dev/null | jq -c --arg h "$host" '
+        def flag($k): if type == "object" and (.[$k] | type) == "boolean" then .[$k] else null end;
+        select(type == "object" and .host == $h and (.reported_at | type) == "string")
+        | {at: .reported_at[0:30], os: ((.os // {}) | if type == "object" then "\(.name // "") \(.version // "")"[0:60] else "" end),
+           items: ([ ((.apps // {}) | objects | to_entries[] | {key: "apps.\(.key)", value: {is: (if (.value | flag("installed")) == null then null elif .value.installed then "installed" else "absent" end), version: ((.value | objects | .version // "") | tostring | .[0:40])}}),
+             ((.services // {}) | objects | to_entries[] | {key: "services.\(.key)", value: {is: (if (.value | flag("running")) == null then null elif .value.running then "running" else "stopped" end)}}),
+             ((.models // {}) | objects | to_entries[] | {key: "models.\(.key)", value: {is: (if (.value | flag("present")) == null then null elif .value.present then "present" else "absent" end)}}),
+             ((.routes // {}) | objects | to_entries[] | {key: "routes.\(.key)", value: {is: (.value | objects | .port // null | if type == "number" then tostring else null end)}}) ] | from_entries)}' 2>/dev/null)
+      at=$(printf '%s' "$j" | jq -r '.at // empty' 2>/dev/null)
+      if [[ "$at" =~ $TS_RE ]]; then t=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "$at" +%s 2>/dev/null || echo 0); fi
+      if [ -z "$j" ] || [ "$t" -eq 0 ]; then state=unreadable; j=""
+      elif [ $((NOW - t)) -gt $((limit * 3600)) ]; then state=stale; fi
+    fi
+    jq -n -c --arg host "$host" --arg state "$state" --argjson t "$t" --argjson r "${j:-null}" \
+      '{host: $host, state: $state, epoch: $t, at: ($r.at // ""), os: ($r.os // ""), items: ($r.items // {})}'
+  done < <(printf '%s' "$json" | jq -r '[((.zones // [])[] | .host // empty),
+      ((.nodes // [])[] | (.expect // [])[] | select(test("@")) | capture("@(?<h>[A-Za-z0-9-]+)").h)] | unique[]')
+}
+
 health=$(health_json | jq -s -c '.') || fail "could not read the health logs"
+facts='[]'
+if printf '%s' "$json" | jq -e '.facts != null' >/dev/null; then
+  facts=$(facts_json | jq -s -c '.') || fail "could not read the facts"
+fi
 tl=$(timeline_json)
 fline=$(printf '%s\n' "$tl" | grep -m 1 '^FAIL ' || true)
 [ -n "$fline" ] && fail "${fline#FAIL }"
@@ -246,14 +298,31 @@ problem=$(jq -r -n --argjson i "$json" --argjson s "$setup" '
 [ -n "$problem" ] && fail "$problem"
 
 # A node's health entry is "job" (every machine's log of that job) or "job@host" (one machine's).
-auto=$(jq -n -c --argjson i "$json" --argjson h "$health" --argjson w "$weeks" --argjson s "$setup" '
+auto=$(jq -n -c --argjson i "$json" --argjson h "$health" --argjson w "$weeks" --argjson s "$setup" --argjson F "$facts" '
   # A health entry is "job" (the log of every machine) or "job@host" (one machine only).
   def matches($entries): .job as $j | .host as $o | $entries | any(. == $j or . == "\($j)@\($o)");
   def nolog: . as $e | [$h[] | select([$e] as $one | matches($one))] | length == 0;
   def text: "\(.job) (\(.host)): " + (if .why == "late" then "last ran \(.age_h)h ago (expected within \(.limit_h)h)"
     elif .why == "unreadable" then "unreadable last line: \(.line)"
     else (.line | sub("^[^ ]+ "; "")) end) | .[0:140];
-  {health: $h,
+  # Each expect line becomes {item, host, want, got, version, ok}; ok is null when it was not judged.
+  ([$F[] | {key: .host, value: .}] | from_entries) as $by
+  | ([$i.nodes[] | . as $n | select((.expect // []) | length > 0)
+      | {key: .id, value: [.expect[] | capture("^(?<item>[^@ ]+)(@(?<host>[^ ]+))? (?<want>.+)$")
+          | .host = (.host // ([$i.zones[] | select(.id == $n.zone) | .host][0])) | . as $x
+          | $by[$x.host] as $r | ($r.items[$x.item] // null) as $v
+          | {item, host, want, got: ($v.is // null), version: ($v.version // ""),
+             ok: (if ($r.state // "missing") != "ok" then null else (($v.is // "") == $x.want) end)}]}]
+     | from_entries) as $nf
+  | (if $i.facts == null then {} else $nf end) as $nf
+  | [$i.nodes[] | . as $n | ($nf[$n.id] // [])[] | select(.ok == false)
+      | {node: $n.id, text: "\($n.t): \(.item | sub("^[a-z]+\\."; "")) should be \(.want), but \(if .got == null then "it is not in the report" else "the machine reports \(.got)" end)"}] as $drift
+  | [$F[] | select(.state != "ok") | . as $m | ([$i.zones[] | select(.host == $m.host) | .title][0] // $m.host) as $t
+      | {host, text: (if .state == "stale" then "\($t): the last report is from \(.at[0:10])" elif .state == "missing" then "\($t): no report found" else "\($t): the report is not readable" end)}] as $stale
+  | {health: $h,
+   facts: {on: ($i.facts != null), stale_hours: ($i.facts.stale_hours // 72),
+     hosts: [$F[] | . as $m | {host, state, epoch, at, os, name: ([$i.zones[] | select(.host == $m.host) | .title][0] // $m.host)}]},
+   node_facts: $nf, drift: $drift, stale: $stale,
    node_status: ([$i.nodes[] | select(.health) | . as $n | [$h[] | select(matches($n.health))] as $hs
      | [$n.health[] | select(nolog)] as $miss
      | select(($hs | length) + ($miss | length) > 0)
@@ -267,11 +336,17 @@ auto=$(jq -n -c --argjson i "$json" --argjson h "$health" --argjson w "$weeks" -
         | map({job: ., host: "", text: "\(.): no health log found"}))),
    weeks: $w,
    offmap: ([($i.nodes[] | (.covers // [])[]), ($i.not_shown // [])[]] as $c
-     | [$s.parts[] | select(.id as $p | $c | index($p) | not) | {id, name}])}') || fail "could not combine the automatic data"
+     | [$s.parts[] | select(.id as $p | $c | index($p) | not) | {id, name}])}
+  | reduce .drift[] as $d (.; .node_status[$d.node] |= ((. // {}) | if .st == "warn" then . else .st = "check" end))') ||
+  fail "could not combine the automatic data"
 
 counts=$(jq -r -n --argjson i "$json" --argjson a "$auto" \
-  '"nodes=\($i.nodes | length) edges=\($i.edges // [] | length) offmap=\($a.offmap | length) checks=\($a.checks | length)"')
+  '"nodes=\($i.nodes | length) edges=\($i.edges // [] | length) offmap=\($a.offmap | length) checks=\($a.checks | length)"
+   + (if $a.facts.on then " drift=\($a.drift | length) stale=\($a.stale | length)" else "" end)')
 rc=0
+differ=$(printf '%s' "$auto" | jq '(.drift | length) + (.stale | length)')
+differ_before=$(cat "$STATE/differ.count" 2>/dev/null || echo 0)
+[ "$differ" -gt 0 ] && rc=3
 [ "$(printf '%s' "$auto" | jq '.offmap | length')" -gt 0 ] && rc=3
 
 # ---------- 3. Rebuild only when something changed ----------
@@ -319,6 +394,10 @@ elif ! cmp -s "$SITE/index.html" "$VAULT_COPY"; then
   fi
 fi
 
+if [ "$differ" -gt "${differ_before:-0}" ] 2>/dev/null; then
+  notify "System map" "$differ to look at: $(printf '%s' "$auto" | jq -r '[.drift[].text, .stale[].text] | .[:2] | join("; ")')"
+fi
+printf '%s\n' "$differ" > "$STATE/differ.count"
 [ -e "$STATE/last.fail" ] && mv "$STATE/last.fail" "$STATE/last.fail.cleared"
 out "$action $counts$note"
 exit "$rc"
