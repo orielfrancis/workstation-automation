@@ -417,12 +417,19 @@ logs, notices and reports say what happened.
   map, routing tiers, who-can-see-what, project status, "what changed recently"
   and rules. Its hand-maintained content is `shared/system-map.yaml` in stack-map;
   each run adds status from the health logs (the daily report's rules), a
-  timeline of merged pull requests and session summaries, and a count of Setup
+  comparison with the nightly facts (see below), a timeline of merged pull requests and session summaries, and a count of Setup
   Map parts it does not show yet. It swaps its own page
   (`~/ai/setup-map/site/system/`, tailnet `/map/system/`, vault copy
   `AI-Vault/10-AI-Stack/system-map.html`), so an error in one map never blocks
   the other; its result is the `; system ...` part of the same log line. Tests:
   `bash mac/tests/system-map-build.test.sh`.
+  **Differences:** a box can say what it expects (`expect:` lines in the inventory).
+  The build compares them with the newest report of each machine, from the branch
+  `facts` of the stack-map clone. A mismatch marks the box, and a machine without a
+  report for 72 hours is marked as late and not compared. The log line counts both
+  (`drift=N stale=N`) and says WARN above 0, so the daily health report lists it. A
+  notice comes when the number goes up. Versions are shown, not compared. On a screen
+  narrower than 700 pixels, a list of boxes replaces the map.
 - **Mac `_to_delete` cleanup (daily 10:00).** `mac/scripts/clean-to-delete.sh`
   follows Oriel's Mac rule: a notice on day 5 ("deleted in 2 days") and day 6
   ("deleted tomorrow") for each item, deletion from day 7, and never without a

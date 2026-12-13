@@ -127,6 +127,45 @@
   .rule b.rt{display:block;margin-bottom:2px}
   .rule .src{display:block;color:var(--muted);font-size:12px;margin-top:4px}
   footer{color:var(--muted);font-size:13px;margin-top:36px}
+
+  /* Facts: differences between the plan and the machines */
+  .node.diff rect.box{stroke:var(--decide);stroke-width:2.4}
+  .fact{display:flex;gap:8px;font-size:13.5px;padding:3px 0;align-items:baseline}
+  .fact .mark{flex:none;width:14px;font-weight:700}
+  .fact.bad{color:var(--decide);font-weight:600}
+  .fact .lab{color:var(--muted);font-weight:400;overflow-wrap:anywhere}
+
+  /* Phones: a list of boxes in place of the small map, and table rows as cards */
+  .phone{display:none}
+  .maptoggle{display:none}
+  @media (max-width:700px){
+    header{padding:18px 14px 4px} .wrap{padding:0 14px 36px} h1{font-size:22px}
+    .phone{display:block} .maptoggle{display:inline-flex} .chip.maptoggle{opacity:1}
+    .layout{display:block}
+    .mapcard,.toolbar .chip:not(.maptoggle),.toolbar .lbl{display:none}
+    body.showmap .mapcard{display:block;overflow-x:auto;margin-bottom:14px;-webkit-overflow-scrolling:touch}
+    body.showmap svg.map{width:1200px}
+    body.showmap .toolbar .chip[data-cat]{display:inline-flex}
+    .panel{display:none;position:static;max-height:none;margin-bottom:14px}
+    .panel.list,body.showmap .panel.box{display:block}
+    .pzone{margin:0 0 16px} .pzone h2{font-size:16px;margin:0 0 2px} .pzone .hint{margin:0 0 8px}
+    .prow{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:6px 0}
+    .prow.diff{border-color:var(--decide);border-width:2px}
+    .prow>button{all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:center;width:100%;min-height:48px;padding:8px 12px;cursor:pointer}
+    .prow>button:focus-visible{outline:2px solid var(--ink);border-radius:10px}
+    .prow .pip{flex:none} .prow .pt{font-weight:600;display:block} .prow .ps{color:var(--muted);font-size:13px;display:block;overflow-wrap:anywhere}
+    .prow .chev{margin-left:auto;color:var(--muted)}
+    .prow .more{padding:2px 14px 12px;border-top:1px solid var(--line)}
+    .prow .more ul{padding-left:18px;margin:8px 0} .prow .more li,.card li,.tl li{overflow-wrap:anywhere}
+    .prow .more h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:12px 0 4px}
+    .prow .more .badge{margin-top:10px}
+    table,tbody,tr,td{display:block;width:100%} thead{display:none}
+    table{border:0;background:none;border-radius:0;overflow:visible}
+    tr{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:6px 0}
+    td{border:0;padding:5px 14px;overflow-wrap:anywhere}
+    td[data-h]::before{content:attr(data-h);display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:400}
+    td:first-child::before{display:none}
+  }
 </style>
 </head>
 <body>
@@ -144,6 +183,7 @@
     <button class="chip" data-cat="ctl" aria-pressed="true"><span class="sw" style="background:var(--ctl)"></span>Control &amp; automation</button>
     <button class="chip" data-cat="msg" aria-pressed="true"><span class="sw" style="background:var(--msg)"></span>Alerts &amp; messages</button>
     <button class="chip reset" id="reset">Clear selection</button>
+    <button class="chip maptoggle" id="maptoggle" aria-pressed="false">Show the full map</button>
   </div>
 
   <div class="layout">
@@ -162,6 +202,7 @@
       </svg>
     </div>
     <aside class="panel" id="panel" aria-live="polite"></aside>
+    <div class="phone" id="phone"></div>
   </div>
 
   <section class="block" id="tiers-block">
@@ -205,7 +246,7 @@
 (function(){
 "use strict";
 const D = window.SYSTEM_MAP || {inv:{nodes:[],edges:[],zones:[]},auto:{}};
-const I = D.inv, A = Object.assign({health:[],node_status:{},checks:[],weeks:[],offmap:[]}, D.auto || {});
+const I = D.inv, A = Object.assign({health:[],node_status:{},checks:[],weeks:[],offmap:[],node_facts:{},drift:[],stale:[]}, D.auto || {});
 const NODES = I.nodes || [], ZONES = I.zones || [];
 
 // ---------- Safe text helpers: data is only ever inserted as text ----------
@@ -248,6 +289,12 @@ const ROLE = {cloud:{acc:"var(--decide)",fill:"var(--cloud-bg)",stroke:"var(--li
 const zoneOf = {}; ZONES.forEach(z => zoneOf[z.id] = z);
 const byId = {}; NODES.forEach(n => byId[n.id] = n);
 const stOf = id => (A.node_status[id] && A.node_status[id].st) || byId[id].st;
+const F = Object.assign({on:false, stale_hours:72, hosts:[]}, A.facts || {});
+// A copy of this page can be older than its data (offline, or the Mac is down), so the age of each
+// report is worked out again here.
+const lateNow = m => m.state === "stale" || (m.state === "ok" && Date.now() / 1000 - m.epoch > F.stale_hours * 3600);
+const diffOf = {}; A.drift.forEach(d => (diffOf[d.node] = diffOf[d.node] || []).push(d));
+const when = e => new Date(e * 1000).toLocaleString(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
 const roleOf = n => (zoneOf[n.zone] && ROLE[zoneOf[n.zone].role]) || ROLE.dev;
 
 // ---------- Header ----------
@@ -257,13 +304,20 @@ $("lede").replaceChildren(...rich((I.page && I.page.lede) || ""));
 (function meta(){
   const m = $("meta"), bits = [];
   if (D.generated) { const g = new Date(D.generated.replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
-    bits.push(h("span", null, "Updated " + (isNaN(g) ? D.generated : g.toLocaleString(undefined, {dateStyle:"medium", timeStyle:"short"})))); }
+    const old = isNaN(g) ? 0 : Math.floor((Date.now() - g) / 3600000);
+    bits.push(h("span", old >= 3 ? {class:"old", title:"The Mac rebuilds this page every hour. Check the Mac, or the copy you opened"} : null,
+      "Updated " + (isNaN(g) ? D.generated : g.toLocaleString(undefined, {dateStyle:"medium", timeStyle:"short"})) + (old >= 48 ? " (" + Math.floor(old / 24) + " days ago)" : old >= 3 ? " (" + old + " hours ago)" : ""))); }
+  F.hosts.forEach(m => { const late = lateNow(m);
+    bits.push(h("span", m.state === "ok" && !late ? null : {class:"old"},
+      m.name + (m.state === "missing" ? ": no report" : m.state === "unreadable" ? ": report not readable" : " reported " + when(m.epoch) + (late ? " (late)" : "")))); });
   const rv = I.page && I.page.reviewed;
   if (rv) { const days = Math.floor((Date.now() - Date.parse(rv + "T12:00:00Z")) / 86400000);
     bits.push(h("span", days > 30 ? {class:"old", title:"The hand-maintained text is due for a review"} : null,
       "Text reviewed " + rv + (days > 30 ? " (" + days + " days ago)" : ""))); }
   if (A.offmap.length) { const b = h("button", {class:"offbadge", type:"button"}, "Not on this map: " + A.offmap.length);
-    b.addEventListener("click", () => { selected = null; showOffmap = true; render(); }); bits.push(b); }
+    b.addEventListener("click", () => { selected = null; showDiff = false; showOffmap = true; render(); }); bits.push(b); }
+  if (A.drift.length) { const b = h("button", {class:"offbadge", type:"button"}, "Differences: " + A.drift.length);
+    b.addEventListener("click", () => { selected = null; showOffmap = false; showDiff = true; render(); }); bits.push(b); }
   bits.push(h("a", {href: setupMapHref()}, "Setup Map →"));
   m.replaceChildren(...bits);
 })();
@@ -289,7 +343,7 @@ ZONES.forEach(z => {
 
 const NG = $("nodes"), nodeEls = {};
 NODES.forEach(n => {
-  const g = el("g", {class:"node", tabindex:0, role:"button", "aria-label":n.t + ": " + (n.s || ""), "data-id":n.id}, NG);
+  const g = el("g", {class:"node" + (diffOf[n.id] ? " diff" : ""), tabindex:0, role:"button", "aria-label":n.t + ": " + (n.s || ""), "data-id":n.id}, NG);
   el("rect", {class:"box", x:n.x, y:n.y, width:n.w, height:n.h, rx:9}, g);
   el("rect", {class:"accent", x:n.x, y:n.y + 8, width:4, height:n.h - 16, rx:2, fill:roleOf(n).acc}, g);
   el("circle", {cx:n.x + n.w - 11, cy:n.y + 11, r:4.5, fill:STATUS[stOf(n.id)][1]}, g);
@@ -319,7 +373,7 @@ function anchors(a, b){
 
 // ---------- Filters and selection ----------
 const cats = {inf:true, sync:true, ctl:true, msg:true};
-let selected = null, showOffmap = false;
+let selected = null, showOffmap = false, showDiff = false;
 const LG = $("labels");
 function render(){
   LG.replaceChildren();
@@ -348,22 +402,32 @@ function render(){
     }
   });
   NODES.forEach(n => { const g = nodeEls[n.id]; g.classList.toggle("sel", n.id === selected); g.classList.toggle("dim", !!selected && n.id !== selected && !near.has(n.id)); });
-  panel();
+  panel(); phone();
 }
-function select(id){ showOffmap = false; selected = (selected === id) ? null : id; render(); }
+function select(id){ showOffmap = false; showDiff = false; selected = (selected === id) ? null : id; render(); }
 svg.addEventListener("click", () => { if (selected) { selected = null; render(); } });
-document.addEventListener("keydown", ev => { if (ev.key === "Escape" && (selected || showOffmap)) { selected = null; showOffmap = false; render(); } });
-$("reset").addEventListener("click", () => { selected = null; showOffmap = false; Object.keys(cats).forEach(k => cats[k] = true);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && (selected || showOffmap || showDiff)) { selected = null; showOffmap = false; showDiff = false; render(); } });
+$("maptoggle").addEventListener("click", () => { const on = document.body.classList.toggle("showmap");
+  $("maptoggle").setAttribute("aria-pressed", String(on)); $("maptoggle").textContent = on ? "Hide the map" : "Show the full map"; });
+$("reset").addEventListener("click", () => { selected = null; showOffmap = false; showDiff = false; Object.keys(cats).forEach(k => cats[k] = true);
   document.querySelectorAll(".chip[data-cat]").forEach(c => c.setAttribute("aria-pressed", "true")); render(); });
 document.querySelectorAll(".chip[data-cat]").forEach(c => c.addEventListener("click", () => { const k = c.dataset.cat; cats[k] = !cats[k]; c.setAttribute("aria-pressed", String(cats[k])); render(); }));
 
 // ---------- Side panel ----------
 const P = $("panel");
-function go(id, ...kids){ const d = h("div", {class:"conn"}, ...kids); d.addEventListener("click", () => { showOffmap = false; selected = id; render(); }); return d; }
+function go(id, ...kids){ const d = h("div", {class:"conn"}, ...kids); d.addEventListener("click", () => { showOffmap = false; showDiff = false; selected = id; render();
+  const row = document.querySelector('.prow[data-id="' + CSS.escape(id) + '"]'); if (row && row.offsetParent) row.scrollIntoView({block:"start", behavior:"smooth"}); }); return d; }
 function panel(){
+  P.className = "panel " + (showOffmap || showDiff ? "list" : selected ? "box" : "home");
+  if (showDiff) {
+    P.replaceChildren(h("h2", null, "Differences"),
+      h("p", {class:"hint"}, "The plan on this map and the last report of the machine disagree. Either the plan is out of date, or the machine needs a look. The machines report once a night."),
+      ...A.drift.map(d => go(d.node, h("span", {class:"dot", style:"background:var(--decide)"}), h("span", null, d.text))));
+    return;
+  }
   if (showOffmap) {
     P.replaceChildren(h("h2", null, "Not on this map"),
-      h("p", {class:"hint"}, "Setup Map parts this page doesn't show yet. Add each to a box's ", h("code", null, "covers"), " list, or to ", h("code", null, "not_shown"), ", in map/system-map.yaml."),
+      h("p", {class:"hint"}, "Setup Map parts this page doesn't show yet. Add each to a box's ", h("code", null, "covers"), " list, or to ", h("code", null, "not_shown"), ", in stack-map shared/system-map.yaml."),
       h("ul", null, A.offmap.map(o => h("li", null, o.name + " ", h("span", {class:"hint"}, "(" + o.id + ")")))));
     return;
   }
@@ -383,24 +447,52 @@ function panel(){
       h("h3", null, "Status dots"),
       h("ul", null, Object.entries(STATUS).map(([k, [n, c]]) => h("li", null, h("span", {style:"color:" + c}, "●"), " " + n + " ", h("span", {class:"hint"}, "(" + (counts[k] || 0) + ")")))),
       h("p", {class:"hint"}, "Boxes tied to an automation take their dot from its health log, by the daily health report's rules."),
+      ...(F.on ? [h("p", {class:"hint"}, "An orange edge means that the machine's nightly report disagrees with this map.")] : []),
       h("h3", null, "Good places to start"),
       ...(I.start_here || []).filter(s => byId[s.id]).map(s => go(s.id, h("span", {class:"dot", style:"background:" + roleOf(byId[s.id]).acc}),
         h("span", null, h("b", null, byId[s.id].t), " ", h("span", {class:"lab"}, ": " + s.text)))));
     return;
   }
-  const n = byId[selected], [sn, sc] = STATUS[stOf(n.id)];
-  const conns = edgeEls.filter(e => e.f === selected || e.to === selected);
-  const ns = A.node_status[n.id];
-  P.replaceChildren(h("span", {class:"badge", style:"color:" + sc}, "● " + sn),
-    h("h2", null, n.t), h("div", {class:"where"}, n.where || ""),
+  P.replaceChildren(...details(byId[selected], true));
+}
+// What the machine reported for a box: one line for each item that the box expects.
+const WORD = {services:"", apps:"", models:"model ", routes:"route "};
+function factLines(n){
+  const fs = A.node_facts[n.id] || [];
+  if (!fs.length) return [];
+  const hosts = [...new Set(fs.map(f => f.host))].map(x => F.hosts.find(m => m.host === x)).filter(Boolean);
+  return [h("h3", null, "What the machine reports"),
+    ...fs.map(f => { const i = f.item.indexOf("."), kind = f.item.slice(0, i), name = f.item.slice(i + 1);
+      const got = f.got == null ? "not in the report" : f.got + (f.version ? " (" + f.version + ")" : "");
+      return h("div", {class:"fact" + (f.ok === false ? " bad" : "")}, h("span", {class:"mark"}, f.ok === false ? "≠" : f.ok ? "✓" : "?"),
+        h("span", null, WORD[kind] + name + ": " + got, f.ok === false ? h("span", {class:"lab"}, " — the plan says " + f.want) : null)); }),
+    ...hosts.map(m => h("p", {class:"hint"}, m.state === "ok" || m.state === "stale" ? "Reported " + when(m.epoch) + (lateNow(m) ? ". This report is old, so it was not compared." : ".") : "No readable report from this machine."))];
+}
+function details(n, full){
+  const [sn, sc] = STATUS[stOf(n.id)], conns = edgeEls.filter(e => e.f === n.id || e.to === n.id), ns = A.node_status[n.id];
+  return [h("span", {class:"badge", style:"color:" + sc}, "● " + sn),
+    full ? h("h2", null, n.t) : null, h("div", {class:"where"}, n.where || ""),
     h("ul", null, (n.d || []).map(x => h("li", null, ...rich(x)))),
+    ...factLines(n),
     ns && ns.lines && ns.lines.length ? h("h3", null, "Health") : null,
     ns && ns.lines ? h("div", null, ns.lines.map(x => h("div", {class:"runline"}, x))) : null,
     h("h3", null, "Connections (" + conns.length + ")"),
-    ...(conns.length ? conns.map(e => { const out = e.f === selected, o = byId[out ? e.to : e.f];
+    ...(conns.length ? conns.map(e => { const out = e.f === n.id, o = byId[out ? e.to : e.f];
       return go(o.id, h("span", {class:"dot", style:"background:" + CAT[e.cat].c}),
         h("span", null, (out ? "→ " : "← "), h("b", null, o.t), e.lab ? h("span", {class:"lab"}, " : " + e.lab) : null, cats[e.cat] ? null : h("span", {class:"lab"}, " (hidden by filter)"))); })
-      : [h("p", {class:"hint"}, "No connections drawn.")]));
+      : [h("p", {class:"hint"}, "No connections drawn.")])].filter(Boolean);
+}
+
+// ---------- The phone view: every zone as a group, every box as a row ----------
+function phone(){
+  $("phone").replaceChildren(...ZONES.map(z => { const ns = NODES.filter(n => n.zone === z.id); if (!ns.length) return null;
+    const name = z.title || (z.subheads && z.subheads[0] && z.subheads[0].text) || z.id;
+    return h("div", {class:"pzone"}, h("h2", null, name), z.sub ? h("p", {class:"hint"}, z.sub) : null,
+      ns.map(n => { const open = n.id === selected;
+        const b = h("button", {type:"button", "aria-expanded":String(open)}, h("span", {class:"pip", title:STATUS[stOf(n.id)][0], style:"background:" + STATUS[stOf(n.id)][1]}),
+          h("span", null, h("span", {class:"pt"}, n.t), h("span", {class:"ps"}, n.s || "")), h("span", {class:"chev", "aria-hidden":"true"}, open ? "▾" : "▸"));
+        b.addEventListener("click", () => select(n.id));
+        return h("div", {class:"prow" + (diffOf[n.id] ? " diff" : ""), "data-id":n.id}, b, open ? h("div", {class:"more"}, details(n, false)) : null); })); }).filter(Boolean));
 }
 
 // ---------- Sections below the map ----------
@@ -416,9 +508,9 @@ if (!SEC.changes.sub) $("changes-sub").textContent = "The last " + days + " days
 
 function table(t, spec){
   if (!spec || !spec.rows) { t.closest("section").hidden = true; return; }
-  const cell = c => { if (c && typeof c === "object") { const cls = {yes:"yes", no:"no", part:"part"}[c.v] || ""; return h("td", null, h("span", {class:cls}, ...rich(c.text))); } return h("td", null, ...rich(c)); };
+  const cell = (c, j) => { const at = {"data-h":(spec.head || [])[j] || ""}; if (c && typeof c === "object") { const cls = {yes:"yes", no:"no", part:"part"}[c.v] || ""; return h("td", at, h("span", {class:cls}, ...rich(c.text))); } return h("td", at, ...rich(c)); };
   t.replaceChildren(h("thead", null, h("tr", null, (spec.head || []).map(x => h("th", null, x)))),
-    h("tbody", null, spec.rows.map((r, i) => h("tr", null, r.map((c, j) => j === 0 && typeof c === "string" ? h("td", null, h("b", null, ...rich(c))) : cell(c))))));
+    h("tbody", null, spec.rows.map((r, i) => h("tr", null, r.map((c, j) => j === 0 && typeof c === "string" ? h("td", null, h("b", null, ...rich(c))) : cell(c, j))))));
 }
 table($("tiers"), I.tiers); table($("access"), I.access);
 if (I.tiers && I.tiers.note) $("tiers-note").replaceChildren(...rich(I.tiers.note)); else $("tiers-note").hidden = true;
@@ -428,7 +520,9 @@ const CARDS = [["ok", "Working", "var(--ok)"], ["check", "Needs a check", "var(-
 $("cards").replaceChildren(...CARDS.map(([k, title, c]) => h("div", {class:"card"},
   h("h3", null, h("span", {class:"pip", style:"background:" + c}), title),
   h("ul", null, (SC[k] || []).map(x => h("li", null, ...rich(x))),
-    k === "check" ? A.checks.map(x => h("li", {class:"auto"}, h("span", {class:"tag"}, "health log"), x.text)) : []))));
+    k === "check" ? [...A.drift.map(x => h("li", {class:"auto"}, h("span", {class:"tag", style:"color:var(--decide)"}, "difference"), x.text)),
+      ...A.stale.map(x => h("li", {class:"auto"}, h("span", {class:"tag", style:"color:var(--decide)"}, "late"), x.text)),
+      ...A.checks.map(x => h("li", {class:"auto"}, h("span", {class:"tag"}, "health log"), x.text))] : []))));
 
 function weekLabel(w){
   const a = new Date(w + "T00:00:00Z"), b = new Date(a.getTime() + 6 * 86400000);

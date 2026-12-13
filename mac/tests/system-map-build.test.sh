@@ -508,6 +508,108 @@ test_fail_anywhere_in_line_is_red() {
   check "red" eq "$(auto '.auto.node_status["n-one"].st')" '"warn"'
 }
 
+# ---------- Facts: plan against reports ----------
+# facts_on: hosts for both zones, expect lines, and a local clone with a facts branch
+facts_on() {
+  sed -e 's/id: left, title/id: left, host: host-a, title/' -e 's/id: right, title/id: right, host: host-b, title/' \
+    -e 's/covers: \[part-x\]/covers: [part-x], expect: ["apps.tool installed", "services.web running"]/' \
+    -e 's/d: \["Plain line."\]/d: ["Plain line."], expect: ["apps.old absent", "routes.map 8787", "models.m1 present"]/' \
+    "$T/inv.yaml" > "$T/edit"
+  echo 'facts: {repo: "~/sm", stale_hours: 72}' >> "$T/edit"; cp "$T/edit" "$T/inv.yaml"
+  mkdir -p "$T/home/sm/machines"; git -C "$T/home/sm" init -q -b facts
+  report host-a 8 'apps: {tool: {installed: true, version: 1.2.3}}
+services: {web: {running: true}}'
+  report host-b 8 'apps: {old: {installed: false}}
+routes: {map: {port: 8787}}
+models: {m1: {present: true}}'
+}
+report() {  # report HOST HOURS_AGO YAML: the newest report of that machine
+  printf 'schema: 1\nhost: %s\nreported_at: %s\nos: {name: X, version: "1"}\n%s\n' "$1" "$(ts_ago "$2")" "$3" > "$T/home/sm/machines/$1.yaml"
+  save_reports
+}
+save_reports() {
+  ( cd "$T/home/sm" && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
+    -c core.hooksPath=/dev/null commit -qm r && git update-ref refs/remotes/origin/facts HEAD ) >/dev/null 2>&1
+}
+test_facts_match_is_quiet() {
+  facts_on; run
+  check "exit 0" eq "$RC" 0 && check "fragment" has "$(frag)" "drift=0 stale=0" && check "no notice" eq "$(notices)" 0 &&
+  check "version kept" eq "$(auto '.auto.node_facts["n-one"][0].version')" '"1.2.3"' &&
+  check "status unchanged" eq "$(auto '.auto.node_status["n-two"]')" null &&
+  check "report time" eq "$(auto '.auto.facts.hosts[0].state')" '"ok"'
+}
+test_facts_difference_is_shown() {
+  facts_on; report host-a 8 'apps: {tool: {installed: true}}
+services: {web: {running: false}}'; run
+  check "exit 3" eq "$RC" 3 && check "fragment" has "$(frag)" "drift=1 stale=0" &&
+  check "text" eq "$(auto '.auto.drift[0].text')" '"Node one: web should be running, but the machine reports stopped"' &&
+  check "dot" eq "$(auto '.auto.node_status["n-one"].st')" '"check"' &&
+  check "one notice" eq "$(notices)" 1 && { run; check "no second notice" eq "$(notices)" 1; }
+}
+test_facts_item_not_reported_is_a_difference() {
+  facts_on; report host-b 8 'apps: {old: {installed: false}}
+models: {m1: {present: true}}'; run
+  check "fragment" has "$(frag)" "drift=1" && check "text" has "$(auto '.auto.drift[0].text')" "map should be 8787, but it is not in the report"
+}
+test_facts_late_machine_is_stale_not_different() {
+  facts_on; report host-a 73 'services: {web: {running: false}}'; run
+  check "exit 3" eq "$RC" 3 && check "fragment" has "$(frag)" "drift=0 stale=1" &&
+  check "not judged" eq "$(auto '.auto.node_facts["n-one"][1].ok')" null &&
+  check "text" has "$(auto '.auto.stale[0].text')" "Left box: the last report is from"
+}
+test_facts_72_hours_is_still_fresh() {
+  facts_on; report host-a 72 'apps: {tool: {installed: true}}
+services: {web: {running: true}}'; run
+  check "fragment" has "$(frag)" "drift=0 stale=0"
+}
+test_facts_missing_report() {
+  facts_on; mv "$T/home/sm/machines/host-b.yaml" "$T/gone.yaml"; save_reports; run
+  check "exit 3" eq "$RC" 3 && check "fragment" has "$(frag)" "drift=0 stale=1" && check "text" has "$(auto '.auto.stale[0].text')" "no report found"
+}
+test_facts_damaged_report_keeps_the_page() {
+  facts_on; printf 'host: [host-a\n  }: :\n' > "$T/home/sm/machines/host-a.yaml"; save_reports; run
+  check "exit 3" eq "$RC" 3 && check "rebuilt" has "$(frag)" "system rebuilt" && check "text" has "$(auto '.auto.stale[0].text')" "not readable"
+}
+test_facts_report_of_another_host_is_unreadable() {
+  facts_on; cp "$T/home/sm/machines/host-b.yaml" "$T/home/sm/machines/host-a.yaml"; save_reports; run
+  check "state" eq "$(auto '.auto.facts.hosts[0].state')" '"unreadable"'
+}
+test_facts_no_clone() {
+  facts_on; mv "$T/home/sm" "$T/home/sm-gone"; run
+  check "exit 3" eq "$RC" 3 && check "fragment" has "$(frag)" "drift=0 stale=2"
+}
+test_facts_markup_is_inert() {
+  facts_on; report host-a 8 'apps: {tool: {installed: true, version: "</script><b>x"}}
+services: {web: {running: true}}'; run
+  check "no raw markup" hasnt "$(page)" "</script><b>x" && check "kept as text" has "$(auto '.auto.node_facts["n-one"][0].version')" "<b>x"
+}
+test_facts_odd_shapes_do_not_break() {
+  facts_on; report host-a 8 'apps: [1, 2]
+services: {web: "yes", other: {running: "maybe"}}'; run
+  check "rebuilt" has "$(frag)" "system rebuilt" && check "both different" has "$(frag)" "drift=2"
+}
+test_facts_keep_a_red_dot_red() {
+  facts_on; logline job-a host1 0 FAIL broke; report host-a 8 'services: {web: {running: false}}'; run
+  check "red" eq "$(auto '.auto.node_status["n-one"].st')" '"warn"'
+}
+test_facts_bad_expect_fails() {
+  facts_on; build_then_break
+  sed 's/"apps.tool installed"/"apps.tool is there"/' "$T/inv.yaml" > "$T/edit"; cp "$T/edit" "$T/inv.yaml"; run
+  check "exit 1" eq "$RC" 1 && check "names it" has "$(frag)" "node n-one: expect" && check "old page" kept_old_page
+}
+test_facts_expect_needs_a_host() {
+  facts_on; sed 's/host: host-b, //' "$T/inv.yaml" > "$T/edit"; cp "$T/edit" "$T/inv.yaml"; run
+  check "exit 1" eq "$RC" 1 && check "says so" has "$(frag)" "its zone has no host, so add @host"
+}
+test_facts_host_on_the_line() {
+  facts_on; sed -e 's/host: host-b, //' -e 's/"apps.old absent", "routes.map 8787", "models.m1 present"/"routes.map@host-b 8787"/' "$T/inv.yaml" > "$T/edit"
+  cp "$T/edit" "$T/inv.yaml"; run
+  check "exit 0" eq "$RC" 0 && check "judged" eq "$(auto '.auto.node_facts["n-two"][0].ok')" true
+}
+test_no_facts_section_is_fine() {
+  run; check "exit 0" eq "$RC" 0 && check "no counts" hasnt "$(frag)" "drift="
+}
+
 TESTS="test_builds_page test_unchanged_skips test_force_rebuilds test_prev_kept
 test_missing_inventory_skips test_yaml_error_keeps_old test_same_fail_no_second_notice test_success_clears_fail
 test_duplicate_id_fails test_edge_unknown_node_fails test_unknown_status_fails test_unknown_category_fails
@@ -524,7 +626,7 @@ test_cards_must_be_lists test_node_details_must_be_list test_node_size_must_be_n
 test_table_rows_must_be_lists test_change_items_must_be_list test_health_hours_must_be_whole
 test_timeline_days_must_be_whole test_timeline_repos_must_be_list test_health_entry_without_log_is_check
 test_blank_last_line_is_unreadable test_timestamp_with_junk_is_unreadable test_timestamp_only_is_unreadable
-test_fail_anywhere_in_line_is_red"
+test_fail_anywhere_in_line_is_red $(sed -n 's/^\(test_[a-z0-9_]*facts[a-z0-9_]*\)() {$/\1/p' "$0" | tr '\n' ' ')"
 
 for t in $TESTS; do
   setup
