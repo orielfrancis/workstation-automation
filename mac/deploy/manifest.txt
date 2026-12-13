@@ -42,3 +42,7 @@ check 644 mac/launchd/com.oriel.setup-map-serve.plist ~/Library/LaunchAgents/com
 # Rex terminal servers: hourly read-only health check (script deployed; launchd agent check only)
 deploy 755 mac/scripts/rex-health.sh  ~/ai/sysadmin/rex-health/rex-health.sh
 check 644 mac/launchd/com.oriel.rex-health.plist ~/Library/LaunchAgents/com.oriel.rex-health.plist
+
+# Nightly facts for the private stack-map repo (script deployed; launchd agent check only)
+deploy 755 shared/scripts/stack-facts.sh  ~/ai/sysadmin/stack-facts/stack-facts.sh
+check 644 mac/launchd/com.oriel.stack-facts.plist ~/Library/LaunchAgents/com.oriel.stack-facts.plist

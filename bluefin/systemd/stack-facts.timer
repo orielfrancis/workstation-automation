@@ -1,0 +1,9 @@
+[Unit]
+Description=Report this machine's facts daily at 4:35 AM (before the health check)
+
+[Timer]
+OnCalendar=*-*-* 04:35:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

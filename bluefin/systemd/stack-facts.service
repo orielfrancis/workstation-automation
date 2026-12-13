@@ -1,0 +1,9 @@
+[Unit]
+Description=Report this machine's facts to the private stack-map repo
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=10min
+ExecStart=/bin/bash %h/ai/sysadmin/stack-facts/stack-facts.sh
