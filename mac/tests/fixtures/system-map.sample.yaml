@@ -1,5 +1,5 @@
 # Made-up System Map inventory for the tests in mac/tests/system-map-build.test.sh.
-# Real names live only in the private ai-config repo (map/system-map.yaml).
+# Real names live only in the private stack-map repo (shared/system-map.yaml).
 page: {title: "Sample System Map", lede: "Made-up names for tests.", reviewed: "2026-12-01"}
 zones:
   - {id: left, title: "Left box", sub: "made up", role: bf, x: 10, y: 10, w: 300, h: 200, notes: [], subheads: []}

@@ -44,7 +44,7 @@ mac/
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
 ├── setup-map/
-│   ├── template.html         Setup Map page (generic renderer; the data comes from ai-config)
+│   ├── template.html         Setup Map page (generic renderer; the data comes from stack-map)
 │   └── system-template.html  System Map page (the Nov 7 layout, data-driven; IBM Plex embedded)
 ├── tests/
 │   ├── fixtures/setup-map.sample.yaml  made-up inventory for the Setup Map tests and previews
@@ -69,7 +69,7 @@ mac/
     ├── llm-wiki-move.sh      one-time: move the LLM Wiki out of ~/Documents (run on the Mac)
     ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
     ├── rex-health.sh         hourly: read-only check of the Rex terminal servers (Mac and laptop)
-    ├── setup-map-build.sh    hourly: build the Setup Map page from ai-config's inventory; flag unmapped things
+    ├── setup-map-build.sh    hourly: pull stack-map, build the Setup Map page from it; flag unmapped things
     ├── setup-map-serve.py    always on: the Setup Map page server (http.server with relative folder redirects)
     ├── system-map-build.sh   called by setup-map-build.sh: build the System Map page
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
@@ -336,9 +336,14 @@ logs, notices and reports say what happened.
 - **Setup Map (Mac, hourly).** `mac/scripts/setup-map-build.sh` builds one
   self-contained, interactive page that shows how the AI stack connects: the
   places (machines and cloud services), what runs in each, how they connect,
-  and step-by-step journeys that end in "lands in". Its data is the private
-  inventory `map/setup-map.yaml` in ai-config (this public repo holds only the
-  generic script and page template). Each run checks the inventory (unique ids,
+  and step-by-step journeys that end in "lands in". Its data is the inventory
+  `shared/setup-map.yaml` in the private stack-map repo (this public repo holds
+  only the generic script and page template). Each run first pulls the clone
+  `~/dev/stack-map` (fast-forward only, read-only deploy key, SSH alias
+  `github-stackmap-ro`) and names the commit it used in its log line
+  (`data=<commit>`). If the pull fails, it builds from the last copy and says
+  WARN: a notice comes on the second network failure in a row, or at once if
+  the clone has local changes or GitHub's history was rewritten. It then checks the inventory (unique ids,
   known references, every journey lands somewhere), compares it with what the
   machines show (launchd agents, both machines' auto-deploy status files, the
   health logs, `~/obsidian` folders) and flags anything not on the map as
@@ -366,7 +371,7 @@ logs, notices and reports say what happened.
   The same run then builds the **System Map** (`mac/scripts/system-map-build.sh`),
   the live version of the Nov 7 "AI Workstation Stack — System Map": hand-placed
   map, routing tiers, who-can-see-what, project status, "what changed recently"
-  and rules. Its hand-maintained content is `map/system-map.yaml` in ai-config;
+  and rules. Its hand-maintained content is `shared/system-map.yaml` in stack-map;
   each run adds status from the health logs (the daily report's rules), a
   timeline of merged pull requests and session summaries, and a count of Setup
   Map parts it does not show yet. It swaps its own page
@@ -507,7 +512,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.wintermute-vau
 install -m644 mac/launchd/com.oriel.rex-health.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.rex-health.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.rex-health, then move the plist to ~/ai/_to_delete/
-# Setup Map (after ai-config has map/setup-map.yaml; needs: brew install yq jq)
+# Setup Map (after ~/dev/stack-map is cloned with its read-only deploy key; needs: brew install yq jq)
 install -m644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.setup-map-build, then move the plist to ~/ai/_to_delete/

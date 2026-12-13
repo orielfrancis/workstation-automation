@@ -398,7 +398,7 @@
     setPressed(null); clearBadges(); highlight([], []);
     resetPanel();
     panel.appendChild(el("h2", null, "Not on the map yet"));
-    panel.appendChild(el("p", {"class": "sub"}, "Found on the machines but not described in the inventory (unmapped), or described but no longer found (missing). This means: update map/setup-map.yaml in ai-config, not that something broke."));
+    panel.appendChild(el("p", {"class": "sub"}, "Found on the machines but not described in the inventory (unmapped), or described but no longer found (missing). This means: update shared/setup-map.yaml in stack-map, not that something broke."));
     var u = drift.unmapped || [], m = drift.missing || [];
     section("Unmapped (" + u.length + ")", u.length ? list(u.map(function (k) { return [el("code", null, k)]; })) : el("p", {"class": "muted"}, "None."));
     section("Missing (" + m.length + ")", m.length ? list(m.map(function (x) { return [linkTo(x.part), " — expected ", el("code", null, x.key)]; })) : el("p", {"class": "muted"}, "None."));

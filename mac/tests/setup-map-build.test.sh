@@ -31,6 +31,7 @@ setup() {
   export SM_TEMPLATE="$HERE/../setup-map/template.html"
   export SM_SERVE_URL=""   # page-server check off, except in the tests that turn it on
   export SM_SYSTEM_SCRIPT=""   # System Map stage off, except in the tests that turn it on
+  export SM_REPO=""   # pull off, except in the tests that turn it on
 }
 
 # stub_system FRAGMENT RC: a stand-in for system-map-build.sh that prints FRAGMENT, exits RC and
@@ -408,6 +409,76 @@ test_page_links_to_system_map() {
   check "vault copy target" has "$(page)" '"system-map.html"'
 }
 
+# ---------- Pull of the stack-map clone ----------
+
+tgit() { git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null 2>&1; }
+# make_repo: a bare "GitHub" ($T/hub.git), a work copy that pushes ($T/work), and the pull-only
+# clone that the script uses ($T/clone)
+make_repo() {
+  tgit init --bare -b main "$T/hub.git"
+  tgit clone "$T/hub.git" "$T/work"; tgit -C "$T/work" checkout -b main
+  mkdir -p "$T/work/shared"; cp "$FIXTURE" "$T/work/shared/setup-map.yaml"
+  tgit -C "$T/work" add -A; tgit -C "$T/work" commit -m one; tgit -C "$T/work" push origin main
+  tgit clone "$T/hub.git" "$T/clone"
+  unset SM_INVENTORY; export SM_REPO="$T/clone"
+}
+change_hub() {  # change_hub OLD NEW: edit the inventory and push it
+  sed "s/$1/$2/" "$T/work/shared/setup-map.yaml" > "$T/edit"; cp "$T/edit" "$T/work/shared/setup-map.yaml"
+  tgit -C "$T/work" commit -am change; tgit -C "$T/work" push origin main
+}
+head_of() { git -C "$1" rev-parse --short "${2:-HEAD}"; }
+
+test_pull_brings_a_change_to_the_page() {
+  make_repo; run; change_hub "Agent One" "Agent Renamed"
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 && check "page shows the change" has "$(page)" "Agent Renamed" &&
+  check "clone follows the hub" eq "$(head_of "$T/clone")" "$(head_of "$T/hub.git" main)" &&
+  check "OK line" has "$(last_line)" " OK rebuilt" &&
+  check "names the commit" has "$(last_line)" "data=$(head_of "$T/hub.git" main)"
+}
+test_pull_unchanged_is_ok() {
+  make_repo; run; run
+  check "OK unchanged" has "$(last_line)" "OK unchanged" && check "no notice" eq "$(notices)" 0
+}
+test_pull_network_failure_builds_and_notifies_second_time() {
+  make_repo; run; mv "$T/hub.git" "$T/hub.gone"
+  run; rc=$?
+  check "exit 0" eq "$rc" 0 && check "WARN" has "$(last_line)" " WARN " &&
+  check "says why" has "$(last_line)" "pull failed, built from the last copy" &&
+  check "quiet the first time" eq "$(notices)" 0 &&
+  { run; check "notice the second time" eq "$(notices)" 1; } &&
+  { run; check "quiet after that" eq "$(notices)" 1; } &&
+  { mv "$T/hub.gone" "$T/hub.git"; run; check "OK again" has "$(last_line)" " OK "; }
+}
+test_pull_refuses_local_changes() {
+  make_repo; run; echo "# edit" >> "$T/clone/shared/setup-map.yaml"; change_hub "journeys:" "journeys: "
+  run
+  check "WARN" has "$(last_line)" " WARN " && check "says why" has "$(last_line)" "local changes" &&
+  check "edit still there" grep -q '^# edit' "$T/clone/shared/setup-map.yaml" &&
+  check "clone not moved" hasnt "$(head_of "$T/clone")" "$(head_of "$T/hub.git" main)" &&
+  check "notice at once" eq "$(notices)" 1 && { run; check "only one notice" eq "$(notices)" 1; }
+}
+test_pull_refuses_rewritten_history() {
+  make_repo; run; old=$(head_of "$T/clone")
+  tgit -C "$T/work" commit --amend -m rewritten; tgit -C "$T/work" push -f origin main
+  run
+  check "WARN" has "$(last_line)" " WARN " && check "says why" has "$(last_line)" "rewritten" &&
+  check "clone not moved" eq "$(head_of "$T/clone")" "$old" && check "notice at once" eq "$(notices)" 1
+}
+test_pull_refuses_another_branch() {
+  make_repo; tgit -C "$T/clone" checkout -b other; run
+  check "WARN" has "$(last_line)" " WARN " && check "says why" has "$(last_line)" "branch other"
+}
+test_pull_missing_clone_fails() {
+  make_repo; export SM_REPO="$T/nowhere"; run; rc=$?
+  check "exit 1" eq "$rc" 1 && check "FAIL" has "$(last_line)" "FAIL inventory not found"
+}
+test_preview_never_pulls() {
+  make_repo; old=$(head_of "$T/clone"); change_hub "journeys:" "journeys: "
+  unset SM_REPO; export SM_INVENTORY="$T/inv.yaml"; run
+  check "no data note" hasnt "$(last_line)" "data=" && check "clone not moved" eq "$(head_of "$T/clone")" "$old"
+}
+
 TESTS="test_builds_page_from_valid_inventory test_unchanged_inputs_skip_rebuild test_force_rebuilds
 test_prev_kept_on_change test_bad_reference_keeps_old_page test_duplicate_id_fails
 test_journey_without_lands_in_fails test_yaml_syntax_error_keeps_old test_missing_inventory_fails
@@ -422,7 +493,11 @@ test_serve_down_notice_once test_serve_check_needs_page_content test_serve_check
 test_system_stage_fragment_appended test_system_warn_makes_warn test_system_fail_makes_fail_but_setup_swaps
 test_setup_fail_still_runs_system test_setup_fail_notice_not_repeated_with_system_part test_setup_json_passed
 test_force_passed_to_system test_system_no_output_is_fail
-test_real_system_stage_end_to_end test_page_links_to_system_map"
+test_real_system_stage_end_to_end test_page_links_to_system_map
+test_pull_brings_a_change_to_the_page test_pull_unchanged_is_ok
+test_pull_network_failure_builds_and_notifies_second_time test_pull_refuses_local_changes
+test_pull_refuses_rewritten_history test_pull_refuses_another_branch test_pull_missing_clone_fails
+test_preview_never_pulls"
 
 for t in $TESTS; do
   setup

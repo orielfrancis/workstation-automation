@@ -1,5 +1,5 @@
 # Sample Setup Map inventory for tests and previews. Made-up names only:
-# this repo is public, the real inventory lives in the private ai-config repo.
+# this repo is public, the real inventory lives in the private stack-map repo.
 version: 1
 zones:
   - {id: lab, name: Lab network}
