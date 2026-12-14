@@ -45,12 +45,15 @@ mac/
 │   └── manifest.txt          what auto-deploy installs or compares on the Mac Mini
 ├── setup-map/
 │   ├── template.html         Setup Map page (generic renderer; the data comes from stack-map)
-│   └── system-template.html  System Map page (the Nov 7 layout, data-driven; IBM Plex embedded)
+│   ├── system-template.html  System Map page (the Nov 7 layout, data-driven; IBM Plex embedded)
+│   └── network-template.html Network Map page (takes its fonts from system-template.html)
 ├── tests/
 │   ├── fixtures/setup-map.sample.yaml  made-up inventory for the Setup Map tests and previews
 │   ├── setup-map-build.test.sh         tests for the Setup Map build (bash mac/tests/...)
 │   ├── setup-map-serve.test.sh         tests for the Setup Map page server
 │   ├── system-map-build.test.sh        tests for the System Map build
+│   ├── network-map-build.test.sh       tests for the Network Map build (Mac and Linux)
+│   ├── fixtures/network-map.sample.yaml made-up plan for the Network Map tests
 │   ├── fixtures/system-map.sample.yaml made-up inventory for the System Map tests
 │   ├── rex-health.test.sh              tests for the Rex health check (bash mac/tests/...)
 │   └── wintermute-vault-pull.test.sh   tests for the vault pull (bash mac/tests/...)
@@ -72,12 +75,14 @@ mac/
     ├── setup-map-build.sh    hourly: pull stack-map, build the Setup Map page from it; flag unmapped things
     ├── setup-map-serve.py    always on: the Setup Map page server (http.server with relative folder redirects)
     ├── system-map-build.sh   called by setup-map-build.sh: build the System Map page
+    ├── network-map-build.py  called by setup-map-build.sh: build the Network Map page
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
     ├── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
 shared/
 └── scripts/
-    └── auto-deploy.sh        pull main, deploy merged scripts, verify, report drift (both machines)
+    ├── auto-deploy.sh        pull main, deploy merged scripts, verify, report drift (both machines)
+    └── router-network-report.sh  read-only report, installed by hand on the home router
 ```
 
 ## Automations
@@ -430,6 +435,39 @@ logs, notices and reports say what happened.
   (`drift=N stale=N`) and says WARN above 0, so the daily health report lists it. A
   notice comes when the number goes up. Versions are shown, not compared. On a screen
   narrower than 700 pixels, a list of boxes replaces the map.
+- **Network Map (Mac, hourly, same run as the Setup Map).**
+  `mac/scripts/network-map-build.py` builds a page of the home network: networks, devices,
+  Tailscale, DNS and the router's health. It compares two records that are kept apart:
+  - **The plan**, `shared/network-map.yaml` in the private stack-map repo: names, where each
+    device belongs, what the router must say about itself.
+  - **The reading**: the router prints `shared/scripts/router-network-report.sh`, and
+    `tailscale status` adds the tailnet.
+
+  The page flags a device on the wrong network, an always-on device that was missed two
+  readings in a row, a new device, a slow cable, a failed router check and newer firmware.
+  **Privacy:** a device list shows who is home. The reading stays in `~/ai/setup-map/state/network/`
+  on the Mac, the page is on the tailnet only (`/map/network/`), there is no vault copy, and the
+  health log gets counts only. **Access:** the job's SSH key can run the report and nothing else.
+  If the router or Tailscale does not answer, the page uses the last reading, says so, and the log
+  line says WARN. A mistake in the plan keeps the old page. Notices: on FAIL, when a router check
+  starts to fail, and on the second run in a row without a reading. The result is the
+  `; network ...` part of the Setup Map's log line. Before the setup below, it says
+  `network off` and does nothing. Tests: `bash mac/tests/network-map-build.test.sh`.
+
+  Setup, by hand, once. A clean install of the router's firmware removes steps 2 and 3, so do them
+  again after it. `ROUTER` is the router's address.
+  1. On the Mac, make the key: `ssh-keygen -t ed25519 -N '' -C network-report -f ~/.ssh/id_ed25519_network_report`
+  2. Copy `shared/scripts/router-network-report.sh` to `/root/` on the router, with mode 700.
+  3. Add one line to `/etc/dropbear/authorized_keys` on the router. The part before the key is
+     what limits it:
+     `command="/root/router-network-report.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty <public key>`
+  4. On the Mac, save the router's host key in `~/.ssh/known_hosts_network_report`, and compare its
+     fingerprint with the one that the router shows.
+  5. Prove the limit: `ssh -i ~/.ssh/id_ed25519_network_report root@ROUTER id` must print the
+     report. If it prints `uid=0`, the key is not limited: remove the line at once.
+
+  Undo: remove the line from `authorized_keys`, and move the key and
+  `~/ai/setup-map/state/network/` to `~/ai/_to_delete/`. The job says `network off` again.
 - **Mac `_to_delete` cleanup (daily 10:00).** `mac/scripts/clean-to-delete.sh`
   follows Oriel's Mac rule: a notice on day 5 ("deleted in 2 days") and day 6
   ("deleted tomorrow") for each item, deletion from day 7, and never without a

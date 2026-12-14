@@ -31,6 +31,7 @@ setup() {
   export SM_TEMPLATE="$HERE/../setup-map/template.html"
   export SM_SERVE_URL=""   # page-server check off, except in the tests that turn it on
   export SM_SYSTEM_SCRIPT=""   # System Map stage off, except in the tests that turn it on
+  export SM_NETWORK_SCRIPT=""   # Network Map stage off, except in the tests that turn it on
   export SM_REPO=""   # pull off, except in the tests that turn it on
 }
 
@@ -403,6 +404,33 @@ test_real_system_stage_end_to_end() {
   check "system vault copy" test -s "$T/sysvault/system-map.html"
 }
 
+stub_network() {  # stub_network FRAGMENT RC: a stand-in for network-map-build.py
+  printf '#!/bin/bash\necho x >> "%s/net.runs"\necho "%s"\nexit %s\n' "$T" "$1" "$2" > "$T/net.sh"
+  chmod +x "$T/net.sh"; export SM_NETWORK_SCRIPT="$T/net.sh"
+}
+test_network_fragment_appended() {
+  stub_network "network rebuilt look=2 router=5/5" 0; run; rc=$?
+  check "exit 0" eq "$rc" 0 && check "OK" has "$(last_line)" " OK rebuilt" &&
+  check "fragment last" has "$(last_line)" " ; network rebuilt look=2 router=5/5"
+}
+test_network_warn_and_fail_levels() {
+  stub_network "network rebuilt look=0 router=4/5" 3; run
+  check "WARN" has "$(last_line)" " WARN " &&
+  { stub_network "network FAIL x (old page kept)" 1; run --force; rc=$?
+    check "exit 1" eq "$rc" 1 && check "FAIL" has "$(last_line)" " FAIL " &&
+    check "Setup Map still built" has "$(page)" '"agent-one"'; }
+}
+test_network_runs_once_when_setup_fails() {
+  stub_network "network rebuilt look=0 router=5/5" 0
+  printf 'parts: [\n' > "$T/inv.yaml"; run
+  check "FAIL" has "$(last_line)" " FAIL " && check "network still ran" has "$(last_line)" "network rebuilt" &&
+  check "once" eq "$(wc -l < "$T/net.runs" | tr -d ' ')" 1
+}
+test_preview_never_asks_the_router() {
+  unset SM_NETWORK_SCRIPT; run
+  check "no network part" hasnt "$(last_line)" "network"
+}
+
 test_page_links_to_system_map() {
   run
   check "system map link" has "$(page)" 'id="systemLink"' &&
@@ -497,7 +525,9 @@ test_real_system_stage_end_to_end test_page_links_to_system_map
 test_pull_brings_a_change_to_the_page test_pull_unchanged_is_ok
 test_pull_network_failure_builds_and_notifies_second_time test_pull_refuses_local_changes
 test_pull_refuses_rewritten_history test_pull_refuses_another_branch test_pull_missing_clone_fails
-test_preview_never_pulls"
+test_preview_never_pulls
+test_network_fragment_appended test_network_warn_and_fail_levels test_network_runs_once_when_setup_fails
+test_preview_never_asks_the_router"
 
 for t in $TESTS; do
   setup
