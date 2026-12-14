@@ -26,6 +26,9 @@ These rules are mandatory.
   use `#!/bin/bash`, the macOS system bash (3.2),
   so they behave the same whether or not Homebrew bash is installed. Keep them
   bash-3.2 compatible (no `mapfile`, no associative arrays).
+- Exception: `shared/scripts/router-network-report.sh` runs on the home router, so it is
+  BusyBox `sh` with `#!/bin/sh`. It must stay read-only: it changes no setting and writes
+  no file. It is installed on the router by hand (README "Network Map"), never by auto-deploy.
 - Exception: `bluefin/scripts/lid-is-open.sh` is intentionally POSIX `sh`
   with `#!/bin/sh` and shell built-ins only, because PAM (`pam_exec`) runs it
   with a minimal environment. Don't convert it to bash.

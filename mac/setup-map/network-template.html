@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<!-- Network Map page. network-map-build.py fills the parts in double braces; the fonts come from system-template.html. -->
+<title>{{TITLE}}</title>
+<style>
+{{FONTS}}
+:root{--bg:#f6f5f1;--surface:#fff;--surface2:#efede7;--ink:#1d1f23;--muted:#5d6370;--line:#d6d3cb;--teal:#0f766e;--teal-bg:#e7f3f1;--slate:#475569;--sand-bg:#f3f0e8;--sand:#8b7a4f;--violet:#7c5cff;--rust:#9a3412;--blue:#2563eb;--ok:#15803d;--check:#2563eb;--hold:#8a8f98;--decide:#b45309;--node:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--surface:#1c1f25;--surface2:#23272e;--ink:#e8e9ec;--muted:#a0a6b2;--line:#343a44;--teal:#2dd4bf;--teal-bg:#15302d;--slate:#a5b4c8;--sand-bg:#211f1a;--sand:#c9b27a;--violet:#a78bfa;--rust:#fb923c;--blue:#60a5fa;--ok:#4ade80;--check:#60a5fa;--hold:#9aa0aa;--decide:#fbbf24;--node:#262a31}}
+*{box-sizing:border-box}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+a{color:inherit}
+code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.88em}
+header{padding:28px 28px 8px;max-width:1280px;margin:0 auto}.wrap{max-width:1280px;margin:0 auto;padding:0 28px 48px}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}h2{font-size:20px;margin:0 0 4px}.lede,.sub,.hint{color:var(--muted);margin:0}
+.when{color:var(--muted);font-size:13.5px;margin:8px 0 0}.old{display:inline-block;margin:12px 12px 0 0;padding:6px 12px;border:1px solid var(--decide);border-radius:8px;font-size:13.5px;background:var(--surface)}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.st{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--ink);display:flex;align-items:baseline;gap:10px}.st b{font-size:24px;font-variant-numeric:tabular-nums}.st span{color:var(--muted)}.st:hover{border-color:var(--ink)}.warnst b{color:var(--decide)}
+.mapcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;overflow-x:auto}.map{width:100%;height:auto;display:block}.mapn{padding:6px 6px 0;font-size:13px}
+.node .box{fill:var(--node);stroke:var(--line);stroke-width:1.2}.node[data-go]{cursor:pointer}.node[data-go]:hover .box{stroke:var(--ink)}.node:focus-visible{outline:none}.node:focus-visible .box{stroke:var(--blue);stroke-width:3}
+.t{font:600 14px "IBM Plex Sans",sans-serif;fill:var(--ink)}.s{font:400 12px "IBM Plex Sans",sans-serif;fill:var(--muted)}.zt{font:700 13.5px "IBM Plex Sans",sans-serif;fill:var(--ink)}.el{font:500 12px "IBM Plex Sans",sans-serif;fill:var(--muted)}.edge{fill:none;stroke-width:2}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:start}.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.list{list-style:none;margin:10px 0 0;padding:0}.list li{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line)}.list b{display:block;font-weight:600}.list div span{color:var(--muted);font-size:13.5px}
+.pip{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;margin-top:6px}
+.block{margin-top:34px}.block>.sub{margin-bottom:12px}
+.nets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}.wide{grid-column:1/-1}.wide .devs{columns:2;column-gap:36px}.wide .devs li{break-inside:avoid}.netc{border-top:4px solid var(--c)}.netc h3{margin:0;font-size:17px;display:flex;justify-content:space-between}.ct{font-weight:500;font-size:13px;color:var(--muted)}.netc .sub{font-size:13.5px}.pur{margin:6px 0 8px;font-size:14px}
+.devs{list-style:none;margin:0;padding:0}.devs li{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.dn{flex:1;min-width:0;overflow-wrap:anywhere}.dn b{font-weight:500}.nt{display:block;font-size:12.5px;color:var(--muted)}.di{text-align:right;flex:none}.di small{display:block;color:var(--muted);font-size:12px}.w{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 6px;margin-left:6px;color:var(--muted)}
+.d .pip{background:var(--ok)}.d.moved .pip{background:var(--decide)}.d.gone .pip{background:none;border:2.5px solid var(--check)}.d.new .pip{background:var(--check);border-radius:2px}.d.away .pip{background:none;border:2px solid var(--hold)}.moved .nt{color:var(--decide);font-weight:600}.away b{color:var(--muted)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-size:13.5px;color:var(--muted)}.key span{display:inline-flex;gap:7px;align-items:center}.key .pip{margin:0}
+table{border-collapse:separate;border-spacing:0;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--surface2);font-size:13px;color:var(--muted);font-weight:600}tr:last-child td{border-bottom:0}td small{color:var(--muted)}
+.yes{color:var(--ok);font-weight:600}.no{color:var(--muted)}.part{color:var(--decide);font-weight:600}
+.dnsr{display:flex;gap:16px;align-items:center;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap}.dnsr:first-child{border:0}.dnsr b{width:260px}.chain{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chain span{border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:3px 10px}.chain i{font-style:normal;color:var(--muted)}
+footer{color:var(--muted);font-size:13px;margin-top:34px;max-width:900px}
+@keyframes fl{from{box-shadow:0 0 0 4px var(--blue)}to{box-shadow:0 0 0 4px transparent}}.flash{animation:fl 1.6s ease-out}
+@media (max-width:760px){.nets{grid-template-columns:minmax(0,1fr)}.wide .devs{columns:1}header{padding:18px 14px 4px}.wrap{padding:0 14px 36px}.strip{grid-template-columns:1fr 1fr}.st{display:block;padding:10px 12px}.st span{display:block}.two{grid-template-columns:1fr}.map{width:980px}.dnsr b{width:100%}
+table,tbody,tr,td{display:block}thead{display:none}table{border:0;background:none;overflow:visible}tr{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:6px 0}td{border:0;padding:4px 14px}td[data-h]{display:flex;justify-content:space-between;gap:12px}td[data-h]::before{content:attr(data-h);color:var(--muted)}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none}}
+.zone{stroke:var(--line)}.sandz{fill:var(--sand-bg)}.tealz{fill:var(--teal-bg)}
+</style>
+</head>
+<body>
+<header>
+<h1>{{TITLE}}</h1>
+<p class="lede">What is connected, where it belongs, and what needs a look.</p>
+<p class="when">{{WHEN}} <a href="../system/">System Map</a> · <a href="../">Setup Map</a></p>
+{{NOTES}}
+</header>
+<main class="wrap">
+<div class="strip">{{STRIP}}</div>
+<section class="mapcard">{{PICTURE}}<p class="hint mapn">Select a box to go to its details. The dashed line is Tailscale.</p></section>
+<div class="two">
+<section class="card" id="look"><h2>Needs a look</h2><p class="sub">Where the plan and the reading differ</p><ul class="list">{{LOOK}}</ul></section>
+<section class="card" id="health"><h2>Router checks</h2><p class="sub">What the router says about itself, against the plan</p><ul class="list">{{HEALTH}}</ul></section>
+</div>
+<section class="block" id="nets"><h2>Devices by network</h2>
+<p class="key"><span class="d ok"><i class="pip"></i>In place</span><span class="d moved"><i class="pip"></i>On another network</span><span class="d gone"><i class="pip"></i>Expected, not seen</span><span class="d new"><i class="pip"></i>No name yet</span><span class="d away"><i class="pip"></i>Away or off</span></p>
+<div class="nets">{{NETS}}</div></section>
+<section class="block" id="access"><h2>Who can reach what</h2><p class="sub">Read each row from left to right. Kept by hand in the plan.</p><table>{{ACCESS}}</table></section>
+<section class="block" id="tailnet"><h2>Tailscale devices</h2><p class="sub">“Allowed” means the device can choose a Mullvad location. It does not mean that Mullvad is on.</p><table>{{TAILNET}}</table></section>
+<section class="block" id="dns"><h2>Who answers DNS</h2><p class="sub">The path of a name lookup, for example example.com. Kept by hand in the plan.</p><div class="card">{{DNS}}</div></section>
+<section class="block" id="wifi"><h2>Other Wi-Fi in the house</h2><p class="sub">Access points that do not belong to this router</p><table>{{WIFI}}</table></section>
+<footer>Kept by hand in the plan: names, purposes, who can reach what, Mullvad access and DNS paths. Read each hour: addresses, presence, cable speeds, router checks and Tailscale. The device list stays on this Mac and the tailnet.</footer>
+</main>
+<script>
+document.querySelectorAll('[data-go]').forEach(function (n) {
+  function go() {
+    var t = document.getElementById(n.dataset.go);
+    if (!t) return;
+    t.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+    t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash');
+  }
+  n.addEventListener('click', go);
+  n.addEventListener('keydown', function (v) { if (v.key === 'Enter' || v.key === ' ') { v.preventDefault(); go(); } });
+});
+</script>
+</body>
+</html>

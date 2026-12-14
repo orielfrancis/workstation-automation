@@ -1,0 +1,22 @@
+# Made-up network for mac/tests/network-map-build.test.sh. Addresses come from the ranges that are
+# reserved for documentation, and every hardware address is invented.
+page: {title: Sample Network, reviewed: "2026-01-01"}
+router: {name: Router One, address: 192.0.2.1, upstream: {name: Upstream router, sub: sample}, switch: {name: Switch One, sub: sample}}
+networks:
+  - {id: main, name: Main, net: 192.0.2, dev: br-lan, color: teal, ssid: wifi-main, vlan: 1, purpose: Computers}
+  - {id: things, name: Things, net: 198.51.100, dev: br-things, color: rust, ssid: wifi-things, vlan: 20, purpose: Smart devices}
+  - {id: house, name: House network, net: 203.0.113, dev: eth0, color: sand, upstream: true, purpose: Everything else}
+expect:
+  - {fact: vendor-cloud, want: "off", label: Vendor cloud is off}
+  - {fact: port-7, want: "1000", label: Switch cable at 1 Gb/s}
+gaps: [A known gap]
+devices:
+  - {name: Laptop, net: main, macs: ["02:00:00:00:00:01", "02:00:00:00:00:11"], cable: true}
+  - {name: Lamp, net: things, macs: ["00:00:5e:00:53:02"], always: true}
+  - {name: Printer, net: house, macs: [], note: Switched off}
+hints: {"00:00:5e:00:53:99": Probably a lamp}
+makers: {"00:00:5e": Sample Maker}
+house_wifi: [{ssid: other-wifi, maker: Sample Maker, macs: ["00:00:5e:00:53:50"]}]
+access: {head: [From, Internet, Main], rows: [[Main, "yes", "yes"], [Things, "yes", gap]]}
+tailnet: {router: router-one, mullvad: [laptop-one], names: {laptop-one: Laptop}}
+dns: [{who: Everyone, path: [Device, Router One]}]

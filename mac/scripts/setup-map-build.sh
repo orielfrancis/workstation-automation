@@ -14,7 +14,8 @@
 #   4. only then swaps it in (the previous page is kept as index.prev.html) and copies it into
 #      the AI-Vault for offline reading.
 #   5. then runs system-map-build.sh, which builds the System Map page the same way, and adds
-#      its result to this run's log line (an error in one map never blocks the other).
+#      its result to this run's log line (an error in one map never blocks the other),
+#   6. then runs network-map-build.py in the same way for the Network Map page.
 # If any check fails the old page stays live. Nothing outside its own output folders is changed.
 # It rebuilds only when the inventory, template or drift result changed (--force always does).
 #
@@ -36,6 +37,7 @@
 #          SM_NOTIFY (command called with TITLE MESSAGE), SM_HOME (root of the drift sources),
 #          SM_SERVE_URL (page-server address to check; empty skips the check),
 #          SM_SYSTEM_SCRIPT (the System Map build; empty skips it),
+#          SM_NETWORK_SCRIPT (the Network Map build; empty skips it; a preview skips it by default),
 #          SM_REPO (the stack-map clone; empty skips the pull, and so does setting SM_INVENTORY).
 #          Tests: mac/tests/setup-map-build.test.sh
 # Exit:    0 on OK and WARN, 1 on FAIL.
@@ -58,6 +60,7 @@ NOTIFY="${SM_NOTIFY:-notify_osascript}"
 SHOME="${SM_HOME:-$HOME}"
 SERVE_URL="${SM_SERVE_URL-http://127.0.0.1:8787/}"   # set it empty to skip the page-server check
 SYSTEM_SCRIPT="${SM_SYSTEM_SCRIPT-$HERE/system-map-build.sh}"   # empty skips the System Map stage
+NETWORK_SCRIPT="${SM_NETWORK_SCRIPT-$HERE/network-map-build.py}"   # empty skips the Network Map stage
 FORCE=0; FORCE_ARG=""
 [ "${1:-}" = "--force" ] && { FORCE=1; FORCE_ARG="--force"; }
 mkdir -p "$(dirname "$LOG")"
@@ -125,11 +128,28 @@ system_stage() {
   [ -n "$frag" ] || { frag="system FAIL no output (exit $SYS_RC)"; SYS_RC=1; }
   SYS_NOTE=" ; $frag"
 }
+# network_stage: build the Network Map once per run (network-map-build.py, which swaps its own page).
+# Sets NET_NOTE and NET_RC in the same way. A preview skips it, because it would ask the router.
+NET_DONE=0; NET_NOTE=""; NET_RC=0
+[ -n "${SM_INVENTORY:-}" ] && [ -z "${SM_NETWORK_SCRIPT:-}" ] && NETWORK_SCRIPT=""
+network_stage() {
+  local frag
+  [ "$NET_DONE" -eq 1 ] && return 0
+  NET_DONE=1
+  [ -n "$NETWORK_SCRIPT" ] && [ -f "$NETWORK_SCRIPT" ] || return 0
+  frag=$("$NETWORK_SCRIPT" 2>/dev/null)
+  NET_RC=$?
+  frag=$(printf '%s\n' "$frag" | head -n 1)
+  case "$NET_RC" in 0|3) ;; *) NET_RC=1 ;; esac
+  [ -n "$frag" ] || { frag="network FAIL no output (exit $NET_RC)"; NET_RC=1; }
+  NET_NOTE=" ; $frag"
+}
 fail() {  # fail REASON: log, notify unless the previous run failed the same way, exit 1
   local prev
   prev=$(tail -n 1 "$LOG" 2>/dev/null | cut -d' ' -f2-)
   system_stage
-  log "FAIL $1$PULL_NOTE$SYS_NOTE"
+  network_stage
+  log "FAIL $1$PULL_NOTE$SYS_NOTE$NET_NOTE"
   case "$prev" in "FAIL $1"|"FAIL $1 ; "*) ;; *) notify "Setup map build failed" "$1. The old page stays live. See $LOG" ;; esac
   exit 1
 }
@@ -323,7 +343,14 @@ case "$SYS_RC" in
   3) [ "$level" = OK ] && level=WARN ;;
 esac
 
+# ---------- 7. The Network Map (same run, its own page) ----------
+network_stage
+case "$NET_RC" in
+  1) level=FAIL ;;
+  3) [ "$level" = OK ] && level=WARN ;;
+esac
+
 [ "$PULL_WARN" -eq 1 ] && [ "$level" = OK ] && level=WARN
-log "$level $action $counts$note$PULL_NOTE$SYS_NOTE"
+log "$level $action $counts$note$PULL_NOTE$SYS_NOTE$NET_NOTE"
 [ "$level" = FAIL ] && exit 1
 exit 0
