@@ -48,16 +48,17 @@ case $1 in stop) [[ ! -e $TM ]] || mv "$TM" "$TM.stopped" ;; is-active) [[ -e $T
 F
 for c in logger restorecon tailscale curl; do printf '#!/usr/bin/env bash\nexit 0\n' > "$T/bin/$c"; done
 chmod +x "$T"/bin/*
-export PATH=$T/bin:$PATH LF_TEST=1 LF_WAIT=0 LF_CONF=$T/conf LF_STATE=$T/state RT=$T/rt NM=$T/nm TM=$T/timer
+echo "Home Wi-Fi" > "$T/extra"
+export PATH=$T/bin:$PATH LF_TEST=1 LF_WAIT=0 LF_CONF=$T/conf LF_EXTRA=$T/extra LF_STATE=$T/state RT=$T/rt NM=$T/nm TM=$T/timer
 fresh() {
   for d in conf rt nm state; do [[ ! -e $T/$d ]] || rm -r "${T:?}/$d"; done; rm -f "$TM" "$TM.stopped"
   mkdir -p "$T/conf" "$T/nm"
   echo FedoraWorkstation > "$T/conf/firewalld.conf"
   printf 'ssh\nmdns\ndhcpv6-client\n' > "$T/conf/public.services"
   printf 'ssh\nmdns\nsamba-client\ndhcpv6-client\n' > "$T/conf/home.services"
-  cp -R "$T/conf" "$T/rt"; cp -R "$T/conf" "$T/orig"; echo > "$T/nm/Wired connection 1"; echo > "$T/nm/micasa_MLO"
+  cp -R "$T/conf" "$T/rt"; cp -R "$T/conf" "$T/orig"; echo > "$T/nm/Wired connection 1"; echo > "$T/nm/Home Wi-Fi"
 }
-restored() { diff -r "$T/orig" "$T/conf" && diff -r "$T/orig" "$T/rt" && [[ -z $(cat "$T/nm/Wired connection 1")$(cat "$T/nm/micasa_MLO") ]]; }
+restored() { diff -r "$T/orig" "$T/conf" && diff -r "$T/orig" "$T/rt" && [[ -z $(cat "$T/nm/Wired connection 1")$(cat "$T/nm/Home Wi-Fi") ]]; }
 again() { rm -r "$T/orig"; fresh; }
 
 fresh
@@ -70,6 +71,7 @@ ok "the undo timer runs" grep -q -- '--on-active=10min .*laptop-firewall.sh undo
 ok "check passes after apply" "$SCRIPT" check
 no "SSH is closed on unknown networks" grep -qx ssh "$T/rt/public.services"
 ok "T3 Code stays open at home" grep -qx 3773/tcp "$T/rt/home.ports"
+ok "a Wi-Fi name from the extra file is in home" grep -qx home "$T/nm/Home Wi-Fi"
 ok "the Ethernet profile is in home" grep -qx home "$T/nm/Wired connection 1"
 no "a second apply refuses, so the saved state is safe" "$SCRIPT" apply
 ok "keep works" "$SCRIPT" keep

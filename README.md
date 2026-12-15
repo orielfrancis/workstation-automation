@@ -570,6 +570,14 @@ D=/usr/local/sbin/laptop-firewall
 sudo install -o root -g root -m 755 $F $D
 ```
 
+Put the name of the main Wi-Fi in a file, because this repo is public and must not hold it:
+
+```
+sudo vim /etc/laptop-firewall.profiles
+```
+
+Type one NetworkManager connection name on each line. `nmcli con show` lists the names.
+
 Then run it:
 
 ```

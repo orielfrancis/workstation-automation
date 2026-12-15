@@ -14,7 +14,8 @@
 # Install it as root (README "Laptop firewall"), so that root never runs a file a user can change.
 set -euo pipefail
 
-HOME_PROFILES=("Wired connection 1" "micasa_MLO")   # NetworkManager names of the main network
+HOME_PROFILES=("Wired connection 1")                 # NetworkManager name of the Ethernet dock
+EXTRA=${LF_EXTRA:-/etc/laptop-firewall.profiles}     # more names, for example the main Wi-Fi: one per line
 HOME_SERVICES=(ssh samba-client mdns dhcpv6-client syncthing kdeconnect steam-streaming steam-lan-transfer)
 HOME_PORTS=(3773/tcp)                                # T3 Code
 PUBLIC_SERVICES=(mdns dhcpv6-client)
@@ -28,6 +29,10 @@ die() { echo "STOP: $*" >&2; exit 1; }
 root() { [[ ${LF_TEST:-} == 1 || $EUID -eq 0 ]] || die "run this with sudo"; }
 words() { tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' '; }
 profile_exists() { nmcli -g connection.id con show "$1" >/dev/null 2>&1; }
+
+if [[ -f $EXTRA ]]; then
+  while IFS= read -r line; do [[ -z $line ]] || HOME_PROFILES+=("$line"); done < "$EXTRA"
+fi
 
 bad=0
 t() { local d=$1; shift; if "$@" >/dev/null 2>&1; then echo "PASS  $d"; else echo "FAIL  $d"; bad=$((bad + 1)); fi; }
