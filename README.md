@@ -550,6 +550,51 @@ delay). It works around the crash but doesn't fix it.
 Check: `systemctl --user show uresourced -p Restart -p NRestarts`.
 Crash history: `coredumpctl list uresourced`.
 
+## Laptop firewall
+
+`bluefin/scripts/laptop-firewall.sh` gives each network its own firewalld zone. Fedora's default zone
+leaves ports 1025 to 65535 open on every network.
+
+| Network | Zone | What can connect to the laptop |
+|---|---|---|
+| Main home network | `home` | SSH, Syncthing, T3 Code, Steam Remote Play and transfers, GSConnect, file sharing, discovery |
+| Tailscale | `trusted` | Everything |
+| Every other network | `public` | Discovery only |
+
+It is not deployed automatically, because it needs root. Install a copy that only root can change:
+
+```
+cd ~/dev/workstation-automation
+F=bluefin/scripts/laptop-firewall.sh
+D=/usr/local/sbin/laptop-firewall
+sudo install -o root -g root -m 755 $F $D
+```
+
+Put the name of the main Wi-Fi in a file, because this repo is public and must not hold it:
+
+```
+sudo vim /etc/laptop-firewall.profiles
+```
+
+Type one NetworkManager connection name on each line. `nmcli con show` lists the names.
+
+Then run it:
+
+```
+laptop-firewall check
+sudo laptop-firewall apply
+sudo laptop-firewall keep
+```
+
+- `check` changes nothing. Before the first `apply` it shows `FAIL` lines.
+- `apply` saves the old state, starts a 10-minute undo timer, changes the zones and tests them.
+- `keep` stops the timer. Without it, the old state comes back by itself.
+- `sudo laptop-firewall undo` puts the old state back at any later time.
+
+To open one more port at home, for example for a game server, add it to `HOME_PORTS` in the script, then
+install it again and run `undo`, `apply` and `keep`. Test the script with
+`bluefin/tests/laptop-firewall.test.sh`. The test uses stand-ins and never touches the real firewall.
+
 ## Requirements
 
 - Bluefin DX (or another Fedora Atomic desktop) with systemd user sessions.
