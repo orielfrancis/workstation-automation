@@ -1,0 +1,79 @@
+# Left out of the laptop's restic backup: programs, caches, models, browser profiles, trash.
+# restic exclude patterns; ~/ is expanded at run time.
+
+# Trash and old archives
+~/ai/_to_delete
+~/ai/_backups
+~/ai/sysadmin/openwebui/backup
+
+# The backup passwords: they are in 1Password, and a key inside its own safe is no help
+~/.config/restic
+
+# Hermes, T3 Code, Claude Code: programs, caches, logs
+~/.hermes/hermes-agent
+~/.hermes/installs
+~/.hermes/tools
+~/.hermes/bin
+~/.hermes/cache
+~/.hermes/audio_cache
+~/.hermes/image_cache
+~/.hermes/logs
+~/.hermes/models_dev_cache.*
+~/.hermes/backup-state
+~/.hermes/*.lock
+~/.t3/runtime
+~/.t3/caches
+~/.t3/userdata/logs
+~/.claude/cache
+
+# Programs in ~/.local/bin that an installer puts back
+~/.local/bin/agy*
+~/.local/bin/claude
+~/.local/bin/kubectl
+~/.local/bin/rex
+~/.local/bin/uv
+~/.local/bin/uvx
+
+# Local AI apps: models and engines
+~/.config/Msty/models
+~/.config/Msty/lib
+~/.config/Msty/bin
+~/.config/MstyStudio/models
+~/.config/MstyStudio/lib
+~/.config/MstyStudio/bin
+~/.config/Jan/data/engines
+~/.config/Jan/data/extensions
+~/.config/ente/models
+
+# Claude Desktop: virtual machines and bundled programs
+~/.config/Claude/vm_bundles
+~/.config/Claude/claude-code
+~/.config/Claude/claude-code-vm
+~/.config/Claude/claude-code-spare
+
+# Browser profiles and pCloud's app data
+~/.config/BraveSoftware
+~/.config/net.imput.helium
+~/.config/browser-claw
+~/.config/pcloud
+
+# Caches of desktop apps
+~/.config/**/Cache
+~/.config/**/Code Cache
+~/.config/**/GPUCache
+~/.config/**/GPUPersistentCache
+~/.config/**/DawnGraphiteCache
+~/.config/**/DawnWebGPUCache
+~/.config/**/GraphiteDawnCache
+~/.config/**/CacheStorage
+~/.config/**/CachedData
+~/.config/**/CachedExtensionVSIXs
+~/.config/**/CachedProfilesData
+~/.config/**/Crashpad
+~/.config/**/blob_storage
+
+# Can be built or downloaded again, anywhere
+node_modules
+.venv
+__pycache__
+.DS_Store

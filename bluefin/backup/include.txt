@@ -1,0 +1,31 @@
+# What the laptop's restic backup saves (one path per line; ~/ is expanded at run time).
+# Chosen on 2026-12-14: everything connected to the AI work, plus credentials (restic encrypts).
+# ~/Documents is NOT here: Deja Dup backs it up weekly, and the notes also reach the Mac's backup.
+# Safe copies of the live databases and Open WebUI's data are added by the script.
+~/.claude
+~/.claude.json
+~/.agents
+~/.codex
+~/.gemini
+~/.hermes
+~/.t3
+~/.local/state/rex
+~/.config
+~/.local/bin
+~/.local/share/applications
+~/.local/share/keyrings
+~/.local/share/open-webui-admin
+~/bin
+~/ai
+~/dev
+~/.ssh
+~/.gnupg
+~/.kube
+~/.docker
+~/.gitconfig
+~/.bashrc
+~/.bash_profile
+~/.profile
+~/.zshrc
+~/.zprofile
+~/.justfile
