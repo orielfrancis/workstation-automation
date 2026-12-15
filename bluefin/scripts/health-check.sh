@@ -62,7 +62,7 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   # shellcheck disable=SC2016
   run "LLM Wiki git backup (Mac), last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/llm-wiki-backup-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
   # shellcheck disable=SC2016
-  run "Mac restic backup to pCloud, last 3 runs" bash -c 'for f in "$HOME"/ai/notes/health/restic-backup-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 3 "$f"; done'
+  run "restic backup to pCloud (Mac and Bluefin), last 3 runs each" bash -c 'for f in "$HOME"/ai/notes/health/restic-backup-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 3 "$f"; done'
   # shellcheck disable=SC2016
   run "Mac _to_delete cleanup, last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/clean-to-delete-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
   # shellcheck disable=SC2016
@@ -108,7 +108,7 @@ Bluetooth SCO or hands-free messages mean a headset was in call/voice mode; list
 Bluefin auto-updates nightly via uupd at about 4:00-4:15 AM, before this report; a staged rpm-ostree deployment just means reboot when convenient (Info, not Attention). \
 1Password is a Homebrew cask upgraded only by hand: flag Attention if it shows 'Not installed' or 'program: MISSING', and if an update is waiting list it as Attention with the command 'brew upgrade --cask 1password-gui-linux' (needs one sudo/YubiKey tap). \
 Journal errors are given as grouped counts across the full 24 hours (digits replaced by N): summarize them by count and source, and call out anything new compared with the previous report. \
-Automation sections (auto-deploy and drift, LLM Wiki git backup, Mac restic backup, ai-config pull, Claude Desktop auto-update, open pull requests): give each one table row with its result; \
+Automation sections (auto-deploy and drift, LLM Wiki git backup, restic backup per machine, ai-config pull, Claude Desktop auto-update, open pull requests): give each one table row with its result; \
 a separate 'Needs you' section is appended to the report by the script, so do not repeat those items as action items. \
 Do not invent data. If a section errored or is missing, say so. Output only the report."
 if [ -n "$PREV" ]; then

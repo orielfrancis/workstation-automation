@@ -1,0 +1,11 @@
+[Unit]
+Description=Encrypted daily backup of the AI work to pCloud
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/bin/bash %h/ai/sysadmin/backup/restic-backup.sh run

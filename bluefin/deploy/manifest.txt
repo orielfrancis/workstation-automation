@@ -14,6 +14,11 @@ deploy 755 bluefin/scripts/publish-notes.sh         ~/ai/sysadmin/publish-notes.
 deploy 755 shared/scripts/stack-facts.sh            ~/ai/sysadmin/stack-facts/stack-facts.sh
 deploy 755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 
+# Daily restic backup of the AI work to pCloud (script and lists)
+deploy 755 bluefin/scripts/restic-backup.sh         ~/ai/sysadmin/backup/restic-backup.sh
+deploy 644 bluefin/backup/include.txt               ~/ai/sysadmin/backup/include.txt
+deploy 644 bluefin/backup/exclude.txt               ~/ai/sysadmin/backup/exclude.txt
+
 # systemd user units: check only (a schedule change needs daemon-reload/enable, done by hand)
 check 644 bluefin/systemd/auto-deploy.service       ~/.config/systemd/user/auto-deploy.service
 check 644 bluefin/systemd/auto-deploy.timer         ~/.config/systemd/user/auto-deploy.timer
@@ -32,6 +37,8 @@ check 644 bluefin/systemd/clean-to-delete.service   ~/.config/systemd/user/clean
 check 644 bluefin/systemd/clean-to-delete.timer     ~/.config/systemd/user/clean-to-delete.timer
 check 644 bluefin/systemd/obsidian-mirror.service   ~/.config/systemd/user/obsidian-mirror.service
 check 644 bluefin/systemd/obsidian-mirror.timer     ~/.config/systemd/user/obsidian-mirror.timer
+check 644 bluefin/systemd/restic-backup.service     ~/.config/systemd/user/restic-backup.service
+check 644 bluefin/systemd/restic-backup.timer       ~/.config/systemd/user/restic-backup.timer
 check 644 bluefin/systemd/stack-facts.service       ~/.config/systemd/user/stack-facts.service
 check 644 bluefin/systemd/stack-facts.timer         ~/.config/systemd/user/stack-facts.timer
 check 644 bluefin/systemd/uresourced.service.d/restart.conf ~/.config/systemd/user/uresourced.service.d/restart.conf

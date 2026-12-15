@@ -12,6 +12,9 @@ applied by hand with sudo: `bluefin/auth/` (PAM) and `bluefin/uupd/config.json`.
 ├── Dockerfile                dev container image (authoring and linting only)
 └── devcontainer.json         VS Code Dev Containers settings
 bluefin/
+├── backup/
+│   ├── include.txt           what the laptop's restic backup saves
+│   └── exclude.txt           what it leaves out (programs, caches, models, browser profiles, trash)
 ├── deploy/
 │   └── manifest.txt          what auto-deploy installs (deploy) or only compares (check) on Bluefin
 ├── auth/
@@ -24,6 +27,7 @@ bluefin/
 │   ├── lid-is-open.sh        PAM lid check (installed to /usr/local/bin/lid-is-open)
 │   ├── obsidian-mirror.sh    one-way copy of ~/ai/notes into the AI-Vault (95-Mirror)
 │   ├── obsidian-vault-check.sh  read-only AI-Vault health check
+│   ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
 │   └── publish-notes.sh      copy notes to ~/ai/notes, Syncthing notes and the vault (pubmdnotes)
 ├── systemd/
 │   ├── auto-deploy.service    / .timer
@@ -34,7 +38,10 @@ bluefin/
 │   ├── claude-desktop-autoupdate.service / .timer
 │   ├── clean-to-delete.service / .timer
 │   ├── obsidian-mirror.service / .timer
+│   ├── restic-backup.service  / .timer
 │   └── uresourced.service.d/restart.conf   drop-in: restart Fedora's uresourced user service after a crash
+├── tests/
+│   └── restic-backup.test.sh  tests for the restic backup (bash bluefin/tests/...)
 └── uupd/
     └── config.json           turns off uupd's brew module (installed to /etc/uupd/config.json; system-level, needs sudo)
 mac/
@@ -92,6 +99,7 @@ shared/
 | `brew-update.timer` | Daily 04:30 | `brew update`: refreshes package lists, installs nothing |
 | `bluefin-health.timer` | Daily 04:45 | Read-only health report |
 | `brew-upgrade.timer` | Sundays 05:15 | `brew upgrade --formula` |
+| `restic-backup.timer` | Daily 03:00 | Encrypted, versioned backup of the AI work to pCloud |
 | `stack-facts.timer` | Daily 04:35 | Reports what is installed and running to the private stack-map repo |
 | `clean-to-delete.timer` | Daily 10:00 | Reminds about, then deletes, old files in `~/ai/_to_delete` |
 | `brief-weekly.timer` | Sundays 18:00 | Short brief of the previous Sunday–Saturday |
@@ -109,7 +117,7 @@ hourly, and the restic backup
 (`com.oriel.clean-to-delete`) daily at 10:00. The Setup Map page server
 (`com.oriel.setup-map-serve`) runs all the time.
 
-All nine timers use `Persistent=true`: a run missed because the machine was
+All eleven timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
 
 ### bluefin-health: nightly health report
@@ -489,6 +497,21 @@ logs, notices and reports say what happened.
   `restic-mac-backup`) **and must also be kept in 1Password**: without it nothing
   can be restored. Log: `~/ai/notes/health/restic-backup-<host>.log`; FAIL, WARN or
   no backup for 26 hours appear under "Needs you".
+- **Bluefin restic backup to pCloud (daily 03:00).** `bluefin/scripts/restic-backup.sh`
+  is the laptop's version of the Mac job: the same tool, the same encryption and the same
+  retention, in its own repository, pCloud `Backups/restic-bluefin`. The lists are
+  `bluefin/backup/include.txt` and `exclude.txt`. The differences:
+  - **Live databases.** SQLite's own backup function copies each database of Hermes, T3 Code,
+    Rex and Open WebUI first, and the copy is checked. No app stops. The backup holds the
+    copies (`~/.local/state/restic-backup/`) and not the live files.
+  - **Due dates.** The laptop can be off on any day, so prune and integrity check run 7 days
+    after their last success, and the restore test 30 days after its last success.
+  - **Restore test.** It reads sample folders back from pCloud and compares them in memory.
+    It leaves no copies of keys on the disk.
+  - **Password.** It is in `~/.config/restic/bluefin-password` (mode 600), because the keyring
+    is locked when nobody is logged in. **It must also be in 1Password.**
+
+  Log and alerts are the same as on the Mac. Tests: `bash bluefin/tests/restic-backup.test.sh`.
 - **Study files to Markdown (Mac, run by hand).** `mac/scripts/to-markdown.sh`
   copies a PDF, Word, PowerPoint, Excel or EPUB file into the study library
   `~/syncshared/study/` (optionally `--topic NAME`) and converts it with
@@ -558,6 +581,10 @@ install -Dm755 bluefin/scripts/publish-notes.sh        ~/ai/sysadmin/publish-not
 install -Dm755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 install -Dm755 shared/scripts/auto-deploy.sh           ~/ai/sysadmin/auto-deploy/auto-deploy.sh
 install -Dm755 shared/scripts/stack-facts.sh           ~/ai/sysadmin/stack-facts/stack-facts.sh
+install -Dm755 bluefin/scripts/restic-backup.sh        ~/ai/sysadmin/backup/restic-backup.sh
+install -Dm644 -t ~/ai/sysadmin/backup bluefin/backup/include.txt bluefin/backup/exclude.txt
+# restic backup, first time only (before its timer is enabled; needs the rclone remote "pcloud"):
+~/ai/sysadmin/backup/restic-backup.sh init             # then copy the password into 1Password
 # auto-deploy's own pull-only clone (public repo, no login), so ~/dev branches never affect deploys
 git clone https://github.com/orielfrancis/workstation-automation.git ~/.local/share/auto-deploy/workstation-automation
 
@@ -565,12 +592,12 @@ git clone https://github.com/orielfrancis/workstation-automation.git ~/.local/sh
 install -Dm644 -t ~/.config/systemd/user bluefin/systemd/*.service bluefin/systemd/*.timer
 install -Dm644 -t ~/.config/systemd/user/uresourced.service.d bluefin/systemd/uresourced.service.d/restart.conf
 systemctl --user daemon-reload
-systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer
+systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer
 # The older notify-only Claude Desktop check is replaced by claude-desktop-autoupdate.timer:
 systemctl --user disable --now claude-desktop-update-check.timer
 
 # Check
-systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer
+systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer
 ~/ai/sysadmin/auto-deploy/auto-deploy.sh ~/.local/share/auto-deploy/workstation-automation bluefin/deploy/manifest.txt --dry-run
 
 # Mac Mini (run on the Mac, from its clone of this repo)
@@ -648,7 +675,7 @@ files, then enable only that timer.
 ## Uninstall
 
 ```bash
-systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer
+systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer
 
 # Move the files to the holding folder instead of deleting them
 mkdir -p ~/ai/_to_delete
@@ -658,6 +685,7 @@ mv ~/.config/systemd/user/brief@.service ~/.config/systemd/user/brief-{weekly,mo
 mv ~/ai/sysadmin/health/health-check.sh ~/bin/clean-to-delete.sh ~/ai/sysadmin/briefs/brief.sh ~/ai/_to_delete/
 mv ~/.config/systemd/user/uresourced.service.d ~/ai/_to_delete/uresourced.service.d-$(date +%F)
 mv ~/.config/systemd/user/{auto-deploy,claude-desktop-autoupdate}.{service,timer} ~/ai/_to_delete/
+mv ~/.config/systemd/user/restic-backup.{service,timer} ~/ai/sysadmin/backup ~/ai/_to_delete/   # the backups in pCloud stay
 mv ~/ai/sysadmin/auto-deploy ~/ai/sysadmin/claude-desktop ~/ai/_to_delete/
 systemctl --user daemon-reload
 ```
