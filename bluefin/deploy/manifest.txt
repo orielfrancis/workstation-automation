@@ -6,6 +6,7 @@
 # Scripts: deployed automatically
 deploy 755 shared/scripts/auto-deploy.sh            ~/ai/sysadmin/auto-deploy/auto-deploy.sh
 deploy 755 bluefin/scripts/health-check.sh          ~/ai/sysadmin/health/health-check.sh
+deploy 755 bluefin/scripts/hermes-phone-check.sh    ~/ai/sysadmin/health/hermes-phone-check.sh
 deploy 755 bluefin/scripts/brief.sh                 ~/ai/sysadmin/briefs/brief.sh
 deploy 755 bluefin/scripts/clean-to-delete.sh       ~/bin/clean-to-delete.sh
 deploy 755 bluefin/scripts/obsidian-mirror.sh       ~/ai/sysadmin/obsidian/obsidian-mirror.sh

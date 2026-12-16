@@ -21,6 +21,7 @@ bluefin/
 │   └── README.md             lid-aware fingerprint + YubiKey sudo (manual, system-level)
 ├── scripts/
 │   ├── health-check.sh       nightly read-only health report
+│   ├── hermes-phone-check.sh  read-only: can the phones reach Hermes, and only with a sign-in?
 │   ├── brief.sh              weekly / monthly short briefs (health, fixes, changes)
 │   ├── claude-desktop-appimage.sh  install, update and auto-update the Claude Desktop AppImage
 │   ├── clean-to-delete.sh    reminder + cleanup for ~/ai/_to_delete
@@ -41,6 +42,7 @@ bluefin/
 │   ├── restic-backup.service  / .timer
 │   └── uresourced.service.d/restart.conf   drop-in: restart Fedora's uresourced user service after a crash
 ├── tests/
+│   ├── hermes-phone-check.test.sh  tests for the Hermes phone check
 │   └── restic-backup.test.sh  tests for the restic backup (bash bluefin/tests/...)
 └── uupd/
     └── config.json           turns off uupd's brew module (installed to /etc/uupd/config.json; system-level, needs sudo)
@@ -138,6 +140,10 @@ report shows the result of that night's update.
    04:30. The health check itself never runs `brew update`, so it stays
    read-only. It also checks the 1Password cask: the installed version, whether the
    program file exists, and whether an update is waiting.
+   `hermes-phone-check.sh` checks the address that the phones use for Hermes: it must
+   answer, refuse a visitor without a sign-in, and not be open to the internet. A
+   problem appears under "Needs you". Run it by hand at any time:
+   `~/ai/sysadmin/health/hermes-phone-check.sh`
    Saved to `~/ai/sysadmin/health/raw/bluefin-YYYY-MM-DD.txt` (local only).
 2. **Summarize.** Sends the raw data, plus the previous report for comparison,
    to Claude Code in headless mode (`claude -p`) with no write tools (Bash,
@@ -631,6 +637,7 @@ while logged in), unless lingering is on (`loginctl enable-linger $USER`).
 ```bash
 # Scripts (install -D creates the target folders)
 install -Dm755 bluefin/scripts/health-check.sh    ~/ai/sysadmin/health/health-check.sh
+install -Dm755 bluefin/scripts/hermes-phone-check.sh ~/ai/sysadmin/health/hermes-phone-check.sh
 install -Dm755 bluefin/scripts/clean-to-delete.sh ~/bin/clean-to-delete.sh
 install -Dm755 bluefin/scripts/brief.sh           ~/ai/sysadmin/briefs/brief.sh
 install -Dm755 bluefin/scripts/obsidian-mirror.sh      ~/ai/sysadmin/obsidian/obsidian-mirror.sh
@@ -741,6 +748,7 @@ mv ~/.config/systemd/user/{brew-update,bluefin-health,brew-upgrade,clean-to-dele
 mv ~/ai/sysadmin/obsidian/obsidian-mirror.sh ~/ai/sysadmin/obsidian/obsidian-vault-check.sh ~/ai/sysadmin/publish-notes.sh ~/ai/_to_delete/
 mv ~/.config/systemd/user/brief@.service ~/.config/systemd/user/brief-{weekly,monthly}.timer ~/ai/_to_delete/
 mv ~/ai/sysadmin/health/health-check.sh ~/bin/clean-to-delete.sh ~/ai/sysadmin/briefs/brief.sh ~/ai/_to_delete/
+mv ~/ai/sysadmin/health/hermes-phone-check.sh ~/ai/_to_delete/
 mv ~/.config/systemd/user/uresourced.service.d ~/ai/_to_delete/uresourced.service.d-$(date +%F)
 mv ~/.config/systemd/user/{auto-deploy,claude-desktop-autoupdate}.{service,timer} ~/ai/_to_delete/
 mv ~/.config/systemd/user/restic-backup.{service,timer} ~/ai/sysadmin/backup ~/ai/_to_delete/   # the backups in pCloud stay
