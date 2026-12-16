@@ -53,13 +53,15 @@ mac/
 ├── setup-map/
 │   ├── template.html         Setup Map page (generic renderer; the data comes from stack-map)
 │   ├── system-template.html  System Map page (the Nov 7 layout, data-driven; IBM Plex embedded)
-│   └── network-template.html Network Map page (takes its fonts from system-template.html)
+│   ├── network-template.html Network Map page (takes its fonts from system-template.html)
+│   └── firewall-template.html Firewall Map page (takes its fonts from system-template.html)
 ├── tests/
 │   ├── fixtures/setup-map.sample.yaml  made-up inventory for the Setup Map tests and previews
 │   ├── setup-map-build.test.sh         tests for the Setup Map build (bash mac/tests/...)
 │   ├── setup-map-serve.test.sh         tests for the Setup Map page server
 │   ├── system-map-build.test.sh        tests for the System Map build
 │   ├── network-map-build.test.sh       tests for the Network Map build (Mac and Linux)
+│   ├── firewall-map-build.test.sh      tests for the Firewall Map build (Mac and Linux)
 │   ├── fixtures/network-map.sample.yaml made-up plan for the Network Map tests
 │   ├── fixtures/system-map.sample.yaml made-up inventory for the System Map tests
 │   ├── rex-health.test.sh              tests for the Rex health check (bash mac/tests/...)
@@ -83,6 +85,7 @@ mac/
     ├── setup-map-serve.py    always on: the Setup Map page server (http.server with relative folder redirects)
     ├── system-map-build.sh   called by setup-map-build.sh: build the System Map page
     ├── network-map-build.py  called by setup-map-build.sh: build the Network Map page
+    ├── firewall-map-build.py called by setup-map-build.sh: build the Firewall Map page
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
     ├── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
     └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
@@ -443,6 +446,16 @@ logs, notices and reports say what happened.
   (`drift=N stale=N`) and says WARN above 0, so the daily health report lists it. A
   notice comes when the number goes up. Versions are shown, not compared. On a screen
   narrower than 700 pixels, a list of boxes replaces the map.
+- **Firewall Map (Mac, hourly, same run as the Setup Map).**
+  `mac/scripts/firewall-map-build.py` builds a page that shows who can open a connection to what:
+  a picture where you select a network, a table of every path, the doors of each device, the SSH
+  keys, the latest changes and the open points. The text is `shared/firewall-map.yaml` in the
+  private stack-map repo. Every path between two places must be in it, so that the page has no gaps.
+  Each run also tries a list of doors from the Mac (`nc`, and `ssh` without a key or password) and
+  compares them with the plan. A door that is not as planned gives WARN and one notice. A device
+  that answers on no door counts as silent, not as wrong. The page is on the tailnet only
+  (`/map/firewall/`), with no vault copy. The result is the `; firewall ...` part of the Setup Map's
+  log line. Tests: `bash mac/tests/firewall-map-build.test.sh`.
 - **Network Map (Mac, hourly, same run as the Setup Map).**
   `mac/scripts/network-map-build.py` builds a page of the home network: networks, devices,
   Tailscale, DNS and the router's health. It compares two records that are kept apart:

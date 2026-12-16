@@ -319,6 +319,10 @@ $("lede").replaceChildren(...rich((I.page && I.page.lede) || ""));
   if (A.drift.length) { const b = h("button", {class:"offbadge", type:"button"}, "Differences: " + A.drift.length);
     b.addEventListener("click", () => { selected = null; showOffmap = false; showDiff = true; render(); }); bits.push(b); }
   bits.push(h("a", {href: setupMapHref()}, "Setup Map →"));
+  if (/^https?:$/.test(location.protocol)) {   // these two pages have no copy in the vault
+    bits.push(" · ", h("a", {href: setupMapHref() + "network/"}, "Network Map →"));
+    bits.push(" · ", h("a", {href: setupMapHref() + "firewall/"}, "Firewall Map →"));
+  }
   m.replaceChildren(...bits);
 })();
 

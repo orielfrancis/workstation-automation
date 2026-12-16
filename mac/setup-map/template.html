@@ -175,6 +175,10 @@
       var p = location.pathname;
       if (!/\/$/.test(p) && !/\.[a-z0-9]+$/i.test(p)) p += "/"; else p = p.replace(/[^\/]*$/, "");
       sl.href = p + "system/";
+      [["network/", "Network Map \u2192"], ["firewall/", "Firewall Map \u2192"]].forEach(function (x) {   // no copy in the vault
+        var a = document.createElement("a"); a.className = "badge"; a.href = p + x[0]; a.textContent = x[1];
+        sl.parentNode.insertBefore(a, sl.nextSibling);
+      });
     } else sl.href = "system-map.html";
   })();
 
