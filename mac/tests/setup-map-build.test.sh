@@ -32,6 +32,7 @@ setup() {
   export SM_SERVE_URL=""   # page-server check off, except in the tests that turn it on
   export SM_SYSTEM_SCRIPT=""   # System Map stage off, except in the tests that turn it on
   export SM_NETWORK_SCRIPT=""   # Network Map stage off, except in the tests that turn it on
+  export SM_FIREWALL_SCRIPT=""  # Firewall Map stage off in the same way
   export SM_REPO=""   # pull off, except in the tests that turn it on
 }
 
@@ -426,6 +427,26 @@ test_network_runs_once_when_setup_fails() {
   check "FAIL" has "$(last_line)" " FAIL " && check "network still ran" has "$(last_line)" "network rebuilt" &&
   check "once" eq "$(wc -l < "$T/net.runs" | tr -d ' ')" 1
 }
+stub_firewall() {  # stub_firewall FRAGMENT RC: a stand-in for firewall-map-build.py
+  printf '#!/bin/bash\necho x >> "%s/fw.runs"\necho "%s"\nexit %s\n' "$T" "$1" "$2" > "$T/fw.sh"
+  chmod +x "$T/fw.sh"; export SM_FIREWALL_SCRIPT="$T/fw.sh"
+}
+test_firewall_fragment_and_levels() {
+  stub_firewall "firewall rebuilt doors=2/2" 0; run; rc=$?
+  check "exit 0" eq "$rc" 0 && check "fragment last" has "$(last_line)" " ; firewall rebuilt doors=2/2" &&
+  { stub_firewall "firewall rebuilt doors=1/2" 3; run; check "WARN" has "$(last_line)" " WARN "; } &&
+  { stub_firewall "firewall FAIL x (old page kept)" 1; run --force; rc=$?
+    check "exit 1" eq "$rc" 1 && check "Setup Map still built" has "$(page)" '"agent-one"'; }
+}
+test_firewall_runs_once_when_setup_fails() {
+  stub_firewall "firewall rebuilt doors=2/2" 0
+  printf 'parts: [\n' > "$T/inv.yaml"; run
+  check "still ran" has "$(last_line)" "firewall rebuilt" && check "once" eq "$(wc -l < "$T/fw.runs" | tr -d ' ')" 1
+}
+test_preview_never_tries_the_doors() {
+  unset SM_FIREWALL_SCRIPT; run
+  check "no firewall part" hasnt "$(last_line)" "firewall"
+}
 test_preview_never_asks_the_router() {
   unset SM_NETWORK_SCRIPT; run
   check "no network part" hasnt "$(last_line)" "network"
@@ -527,7 +548,8 @@ test_pull_network_failure_builds_and_notifies_second_time test_pull_refuses_loca
 test_pull_refuses_rewritten_history test_pull_refuses_another_branch test_pull_missing_clone_fails
 test_preview_never_pulls
 test_network_fragment_appended test_network_warn_and_fail_levels test_network_runs_once_when_setup_fails
-test_preview_never_asks_the_router"
+test_preview_never_asks_the_router test_firewall_fragment_and_levels test_firewall_runs_once_when_setup_fails
+test_preview_never_tries_the_doors"
 
 for t in $TESTS; do
   setup

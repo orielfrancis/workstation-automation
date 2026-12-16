@@ -15,7 +15,8 @@
 #      the AI-Vault for offline reading.
 #   5. then runs system-map-build.sh, which builds the System Map page the same way, and adds
 #      its result to this run's log line (an error in one map never blocks the other),
-#   6. then runs network-map-build.py in the same way for the Network Map page.
+#   6. then runs network-map-build.py in the same way for the Network Map page,
+#   7. and firewall-map-build.py for the Firewall Map page.
 # If any check fails the old page stays live. Nothing outside its own output folders is changed.
 # It rebuilds only when the inventory, template or drift result changed (--force always does).
 #
@@ -38,6 +39,7 @@
 #          SM_SERVE_URL (page-server address to check; empty skips the check),
 #          SM_SYSTEM_SCRIPT (the System Map build; empty skips it),
 #          SM_NETWORK_SCRIPT (the Network Map build; empty skips it; a preview skips it by default),
+#          SM_FIREWALL_SCRIPT (the Firewall Map build; the same rules as SM_NETWORK_SCRIPT),
 #          SM_REPO (the stack-map clone; empty skips the pull, and so does setting SM_INVENTORY).
 #          Tests: mac/tests/setup-map-build.test.sh
 # Exit:    0 on OK and WARN, 1 on FAIL.
@@ -61,6 +63,7 @@ SHOME="${SM_HOME:-$HOME}"
 SERVE_URL="${SM_SERVE_URL-http://127.0.0.1:8787/}"   # set it empty to skip the page-server check
 SYSTEM_SCRIPT="${SM_SYSTEM_SCRIPT-$HERE/system-map-build.sh}"   # empty skips the System Map stage
 NETWORK_SCRIPT="${SM_NETWORK_SCRIPT-$HERE/network-map-build.py}"   # empty skips the Network Map stage
+FIREWALL_SCRIPT="${SM_FIREWALL_SCRIPT-$HERE/firewall-map-build.py}"   # empty skips the Firewall Map stage
 FORCE=0; FORCE_ARG=""
 [ "${1:-}" = "--force" ] && { FORCE=1; FORCE_ARG="--force"; }
 mkdir -p "$(dirname "$LOG")"
@@ -144,12 +147,29 @@ network_stage() {
   [ -n "$frag" ] || { frag="network FAIL no output (exit $NET_RC)"; NET_RC=1; }
   NET_NOTE=" ; $frag"
 }
+# firewall_stage: build the Firewall Map once per run (firewall-map-build.py, which swaps its own page).
+# Sets FW_NOTE and FW_RC in the same way. A preview skips it, because it would try the real doors.
+FW_DONE=0; FW_NOTE=""; FW_RC=0
+[ -n "${SM_INVENTORY:-}" ] && [ -z "${SM_FIREWALL_SCRIPT:-}" ] && FIREWALL_SCRIPT=""
+firewall_stage() {
+  local frag
+  [ "$FW_DONE" -eq 1 ] && return 0
+  FW_DONE=1
+  [ -n "$FIREWALL_SCRIPT" ] && [ -f "$FIREWALL_SCRIPT" ] || return 0
+  frag=$("$FIREWALL_SCRIPT" 2>/dev/null)
+  FW_RC=$?
+  frag=$(printf '%s\n' "$frag" | head -n 1)
+  case "$FW_RC" in 0|3) ;; *) FW_RC=1 ;; esac
+  [ -n "$frag" ] || { frag="firewall FAIL no output (exit $FW_RC)"; FW_RC=1; }
+  FW_NOTE=" ; $frag"
+}
 fail() {  # fail REASON: log, notify unless the previous run failed the same way, exit 1
   local prev
   prev=$(tail -n 1 "$LOG" 2>/dev/null | cut -d' ' -f2-)
   system_stage
   network_stage
-  log "FAIL $1$PULL_NOTE$SYS_NOTE$NET_NOTE"
+  firewall_stage
+  log "FAIL $1$PULL_NOTE$SYS_NOTE$NET_NOTE$FW_NOTE"
   case "$prev" in "FAIL $1"|"FAIL $1 ; "*) ;; *) notify "Setup map build failed" "$1. The old page stays live. See $LOG" ;; esac
   exit 1
 }
@@ -350,7 +370,14 @@ case "$NET_RC" in
   3) [ "$level" = OK ] && level=WARN ;;
 esac
 
+# ---------- 8. The Firewall Map (same run, its own page) ----------
+firewall_stage
+case "$FW_RC" in
+  1) level=FAIL ;;
+  3) [ "$level" = OK ] && level=WARN ;;
+esac
+
 [ "$PULL_WARN" -eq 1 ] && [ "$level" = OK ] && level=WARN
-log "$level $action $counts$note$PULL_NOTE$SYS_NOTE$NET_NOTE"
+log "$level $action $counts$note$PULL_NOTE$SYS_NOTE$NET_NOTE$FW_NOTE"
 [ "$level" = FAIL ] && exit 1
 exit 0
