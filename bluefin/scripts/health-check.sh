@@ -190,11 +190,12 @@ for f in "$OUT_DIR"/auto-deploy-*.status; do
   done < <(grep '^DRIFT' "$f")
   grep -q '^result: \(FAIL\|ERROR\)' "$f" && need "**Auto-deploy problem on $host:** $(grep -m1 '^result:' "$f" | cut -c9-200). See \`$f\`."
 done
-for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/wintermute-vault-pull-*.log "$OUT_DIR"/restic-backup-*.log "$OUT_DIR"/clean-to-delete-*.log "$OUT_DIR"/setup-map-*.log "$OUT_DIR"/rex-health-*.log "$OUT_DIR"/stack-facts-*.log; do
+for f in "$OUT_DIR"/auto-deploy-*.log "$OUT_DIR"/ai-config-pull-*.log "$OUT_DIR"/llm-wiki-backup-*.log "$OUT_DIR"/wintermute-vault-pull-*.log "$OUT_DIR"/restic-backup-*.log "$OUT_DIR"/clean-to-delete-*.log "$OUT_DIR"/setup-map-*.log "$OUT_DIR"/rex-health-*.log "$OUT_DIR"/stack-facts-*.log "$OUT_DIR"/mac-health-*.log; do
   [ -e "$f" ] || continue
   last=$(tail -n 1 "$f"); h=$(age_hours "${last%% *}")
   # Hourly jobs are stalled after 3 hours; the daily jobs (backup, cleanup, facts) after 26.
-  case "$(basename "$f")" in restic-backup-*|clean-to-delete-*|stack-facts-*) max=26; every="daily" ;; *) max=3; every="hourly" ;; esac
+  # The Mac's health report runs at 02:50, two hours before this one, so 24 hours means: last night is missing.
+  case "$(basename "$f")" in mac-health-*) max=23; every="daily" ;; restic-backup-*|clean-to-delete-*|stack-facts-*) max=26; every="daily" ;; *) max=3; every="hourly" ;; esac
   case "$last" in *" FAIL "*|*" WARN "*) need "**Failing:** $(basename "$f" .log): ${last#* }" ;; esac
   [ "$h" -gt "$max" ] && need "**Not running:** $(basename "$f" .log) last ran ${h}h ago (expected $every). Is the machine off, or the job stopped?"
 done

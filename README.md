@@ -71,6 +71,7 @@ mac/
 │   └── wintermute-vault-pull.test.sh   tests for the vault pull (bash mac/tests/...)
 ├── launchd/
 │   ├── com.oriel.clean-to-delete.plist                 daily 10:00 cleanup of ~/ai/_to_delete
+│   ├── com.oriel.mac-health.plist                      daily 02:50 health report of the Mac
 │   ├── com.oriel.llm-wiki-backup.plist                 hourly LLM Wiki git backup on the Mac
 │   ├── com.oriel.restic-backup.plist                   daily 02:30 restic backup to pCloud
 │   ├── com.oriel.rex-health.plist                      hourly read-only check of the Rex terminal servers
@@ -121,7 +122,8 @@ the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) and the wintermute-lab vau
 and the Rex health check (`com.oriel.rex-health`)
 hourly, and the restic backup
 (`com.oriel.restic-backup`) daily at 02:30, and the `_to_delete` cleanup
-(`com.oriel.clean-to-delete`) daily at 10:00. The Setup Map page server
+(`com.oriel.clean-to-delete`) daily at 10:00, and the health report
+(`com.oriel.mac-health`) daily at 02:50. The Setup Map page server
 (`com.oriel.setup-map-serve`) runs all the time.
 
 All twelve timers use `Persistent=true`: a run missed because the machine was
@@ -163,6 +165,21 @@ report shows the result of that night's update.
 
 Service limits: `Nice=10`, 20-minute timeout.
 Run it now: `systemctl --user start bluefin-health.service`
+
+### mac-health: nightly health report of the Mac Mini
+
+`mac/scripts/mac-health-check.sh` runs on the Mac at 02:50 and writes
+`~/ai/notes/health/mac-<date>.md`: a table, what changed since the last report, and "Needs you".
+It is read-only, and it uses no AI model and no app. It replaced a claude.ai task in December 2026:
+that task needed the Claude app on the Mac, stopped when the app was closed, and nobody was told.
+
+- **Two exceptions to read-only:** `brew update` refreshes the package list, and on Sundays the
+  rebuild kit in `~/ai/notes/mac-config` is refreshed. A settings file that seems to hold a password
+  is not copied.
+- **Log:** `mac-health-<host>.log`, one line per run. The laptop's report reads it, repeats what needs
+  you, and says so when last night's run is missing.
+- **Try it:** `~/ai/sysadmin/health/mac-health-check.sh --dry-run` prints the report and saves nothing.
+- **Tests** (run on the Mac): `bash mac/tests/mac-health-check.test.sh`
 
 ### brew-update: daily Homebrew metadata refresh
 
@@ -761,6 +778,11 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.restic-backup.
 install -m644 mac/launchd/com.oriel.clean-to-delete.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.clean-to-delete.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.clean-to-delete
+# Nightly health report (after auto-deploy has installed the script; look first with --dry-run)
+~/ai/sysadmin/health/mac-health-check.sh --dry-run
+install -m644 mac/launchd/com.oriel.mac-health.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.mac-health.plist
+# Undo: launchctl bootout gui/$(id -u)/com.oriel.mac-health, then move the plist to ~/ai/_to_delete/
 # Study files to Markdown: the tool once (auto-deploy installs to-markdown.sh)
 uv tool install 'markitdown[pdf,docx,pptx,xlsx]'
 ~/ai/sysadmin/markitdown/to-markdown.sh --dry-run ~/Downloads/paper.pdf
