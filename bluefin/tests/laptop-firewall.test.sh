@@ -70,7 +70,7 @@ ok "apply works" "$SCRIPT" apply
 ok "the undo timer runs" grep -q -- '--on-active=10min .*laptop-firewall.sh undo' "$TM"
 ok "check passes after apply" "$SCRIPT" check
 no "SSH is closed on unknown networks" grep -qx ssh "$T/rt/public.services"
-ok "T3 Code stays open at home" grep -qx 3773/tcp "$T/rt/home.ports"
+no "T3 Code is closed at home" grep -qx 3773/tcp "$T/rt/home.ports"
 ok "a Wi-Fi name from the extra file is in home" grep -qx home "$T/nm/Home Wi-Fi"
 ok "the Ethernet profile is in home" grep -qx home "$T/nm/Wired connection 1"
 no "a second apply refuses, so the saved state is safe" "$SCRIPT" apply

@@ -17,7 +17,7 @@ set -euo pipefail
 HOME_PROFILES=("Wired connection 1")                 # NetworkManager name of the Ethernet dock
 EXTRA=${LF_EXTRA:-/etc/laptop-firewall.profiles}     # more names, for example the main Wi-Fi: one per line
 HOME_SERVICES=(ssh samba-client mdns dhcpv6-client syncthing kdeconnect steam-streaming steam-lan-transfer)
-HOME_PORTS=(3773/tcp)                                # T3 Code
+HOME_PORTS=()                                        # none: T3 Code (3773) is for Tailscale only
 PUBLIC_SERVICES=(mdns dhcpv6-client)
 TS_IF=tailscale0
 UNDO_MIN=10
