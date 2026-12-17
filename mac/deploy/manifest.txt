@@ -17,6 +17,10 @@ deploy 644 mac/backup/include.txt        ~/ai/sysadmin/backup/include.txt
 deploy 644 mac/backup/exclude.txt        ~/ai/sysadmin/backup/exclude.txt
 check 644 mac/launchd/com.oriel.restic-backup.plist ~/Library/LaunchAgents/com.oriel.restic-backup.plist
 
+# Nightly health report of the Mac, read only (script deployed; launchd agent check only)
+deploy 755 mac/scripts/mac-health-check.sh  ~/ai/sysadmin/health/mac-health-check.sh
+check 644 mac/launchd/com.oriel.mac-health.plist ~/Library/LaunchAgents/com.oriel.mac-health.plist
+
 # Daily cleanup of ~/ai/_to_delete (reminders day 5 and 6, delete from day 7; launchd agent check only)
 deploy 755 mac/scripts/clean-to-delete.sh  ~/ai/sysadmin/clean-to-delete/clean-to-delete.sh
 check 644 mac/launchd/com.oriel.clean-to-delete.plist ~/Library/LaunchAgents/com.oriel.clean-to-delete.plist
