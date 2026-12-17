@@ -445,7 +445,7 @@ def watch(dry):
             news.append(f"{t['verdict']}: {model} to {new} ({t['extra']:+.2f} USD a month)")
             state.setdefault("done", {})[key] = TODAY.isoformat()
         else:
-            news.append(f"NEW: {new} can replace {model} in {', '.join(where)}")
+            news.append(f"{new} can replace {model} in {', '.join(where)}")
             if not dry:
                 state.setdefault("done", {})[key] = TODAY.isoformat()
     lines = [f"# Model watch {TODAY}", "", "Report only. Nothing was changed.", ""]

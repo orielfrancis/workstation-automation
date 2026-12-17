@@ -40,6 +40,7 @@ bluefin/
 │   ├── clean-to-delete.service / .timer
 │   ├── obsidian-mirror.service / .timer
 │   ├── restic-backup.service  / .timer
+│   ├── hermes-gateway.service.d/container-network.conf   drop-in: keep Hermes's container online after a restart
 │   └── uresourced.service.d/restart.conf   drop-in: restart Fedora's uresourced user service after a crash
 ├── tests/
 │   ├── hermes-phone-check.test.sh  tests for the Hermes phone check
@@ -596,6 +597,15 @@ delay). It works around the crash but doesn't fix it.
 Check: `systemctl --user show uresourced -p Restart -p NRestarts`.
 Crash history: `coredumpctl list uresourced`.
 
+### hermes-gateway drop-in: keep the container online
+
+Hermes runs its command tools and its browser in a rootless Podman container. `pasta` connects
+that container to the network, and it runs inside the gateway's own service. When the gateway
+stops, systemd kills `pasta` too, but the container keeps running, without a network. The
+drop-in stops the container before each start of the gateway. Hermes starts it again when it
+needs it, with a new `pasta`. Files in the container's work folders stay.
+Check: `podman exec <container> curl -sI https://github.com`, also after a gateway restart.
+
 ## Laptop firewall
 
 `bluefin/scripts/laptop-firewall.sh` gives each network its own firewalld zone. Fedora's default zone
@@ -684,6 +694,7 @@ git clone https://github.com/orielfrancis/workstation-automation.git ~/.local/sh
 # Units
 install -Dm644 -t ~/.config/systemd/user bluefin/systemd/*.service bluefin/systemd/*.timer
 install -Dm644 -t ~/.config/systemd/user/uresourced.service.d bluefin/systemd/uresourced.service.d/restart.conf
+install -Dm644 -t ~/.config/systemd/user/hermes-gateway.service.d bluefin/systemd/hermes-gateway.service.d/container-network.conf
 systemctl --user daemon-reload
 systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer model-watch.timer
 # The older notify-only Claude Desktop check is replaced by claude-desktop-autoupdate.timer:
@@ -778,6 +789,7 @@ mv ~/.config/systemd/user/brief@.service ~/.config/systemd/user/brief-{weekly,mo
 mv ~/ai/sysadmin/health/health-check.sh ~/bin/clean-to-delete.sh ~/ai/sysadmin/briefs/brief.sh ~/ai/_to_delete/
 mv ~/ai/sysadmin/health/hermes-phone-check.sh ~/ai/_to_delete/
 mv ~/.config/systemd/user/uresourced.service.d ~/ai/_to_delete/uresourced.service.d-$(date +%F)
+mv ~/.config/systemd/user/hermes-gateway.service.d ~/ai/_to_delete/hermes-gateway.service.d-$(date +%F)
 mv ~/.config/systemd/user/{auto-deploy,claude-desktop-autoupdate}.{service,timer} ~/ai/_to_delete/
 mv ~/.config/systemd/user/restic-backup.{service,timer} ~/ai/sysadmin/backup ~/ai/_to_delete/   # the backups in pCloud stay
 mv ~/ai/sysadmin/auto-deploy ~/ai/sysadmin/claude-desktop ~/ai/_to_delete/

@@ -46,6 +46,7 @@ check 644 bluefin/systemd/restic-backup.timer       ~/.config/systemd/user/resti
 check 644 bluefin/systemd/stack-facts.service       ~/.config/systemd/user/stack-facts.service
 check 644 bluefin/systemd/stack-facts.timer         ~/.config/systemd/user/stack-facts.timer
 check 644 bluefin/systemd/uresourced.service.d/restart.conf ~/.config/systemd/user/uresourced.service.d/restart.conf
+check 644 bluefin/systemd/hermes-gateway.service.d/container-network.conf ~/.config/systemd/user/hermes-gateway.service.d/container-network.conf
 
 # System-level (needs sudo): check only
 check 755 bluefin/scripts/lid-is-open.sh            /usr/local/bin/lid-is-open
