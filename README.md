@@ -112,6 +112,7 @@ shared/
 | `obsidian-mirror.timer` | Every 30 minutes | One-way copy of `~/ai/notes` into the AI-Vault's `95-Mirror` |
 | `auto-deploy.timer` | Hourly | Pull `main`, install merged scripts, verify them, report drift |
 | `claude-desktop-autoupdate.timer` | Daily 04:20 | Install a new Claude Desktop release when it is safe, with auto-rollback |
+| `model-watch.timer` | Mondays 12:00 | Look for better versions of the AI models in use and try them. Report only |
 
 On the Mac Mini, launchd agents run auto-deploy (`com.oriel.workstation-automation-deploy`) and
 the LLM Wiki git backup (`com.oriel.llm-wiki-backup`) and the wintermute-lab vault pull
@@ -122,7 +123,7 @@ hourly, and the restic backup
 (`com.oriel.clean-to-delete`) daily at 10:00. The Setup Map page server
 (`com.oriel.setup-map-serve`) runs all the time.
 
-All eleven timers use `Persistent=true`: a run missed because the machine was
+All twelve timers use `Persistent=true`: a run missed because the machine was
 off or asleep runs at the next boot or login.
 
 ### bluefin-health: nightly health report
@@ -315,6 +316,32 @@ git -C $D config commit.gpgsign false
 
 Then add `collect/<host>.yaml` in stack-map, and install the timer or the launchd job
 (see Install).
+
+### Model watch: better versions of the AI models in use
+
+`bluefin/scripts/model-watch.py` runs on Mondays at 12:00 (`model-watch.timer`). It is
+**report only**: it never changes a model setting.
+
+1. **Watch.** It reads which cloud models Hermes and aichat use, and compares them with the
+   public OpenRouter list and the list of the AI gateway. It also warns when a model in use
+   gets more than 10% more expensive, has an end date or is gone.
+2. **Trial.** When a new version for Hermes is at least 7 days old and in the gateway, the old
+   and the new model do the same tasks three times: the last IT Morning Brief, a task with
+   several tools, and a long summary. Fixed checks come first. Then Claude compares the answers
+   without the model names. A trial stops at $1; a normal one costs a few cents.
+3. **Advice.** *Switch* (new dated version, at least as good, at most $1 a month more), *Your
+   decision* (more expensive, or a new generation) or *Stay*.
+
+The cost per month comes from Hermes's own token counts of the last 30 days. Input and output
+are scaled apart, because real use is mostly input and the test tasks are mostly output.
+Answers differ from run to run, so a close result can change if you repeat the trial.
+
+- **Report:** `~/ai/notes/health/model-watch-<date>.md`. **Log:** `model-watch-<host>.log` in the
+  same folder, read by the daily health report. A desktop notice comes only with news or a failure.
+- **Look now, change nothing:** `~/ai/sysadmin/model-watch/model-watch.py watch --dry-run`
+- **Compare two models now:** `~/ai/sysadmin/model-watch/model-watch.py trial OLD NEW`
+- **Tests** (offline): `bluefin/tests/model-watch.test.sh`
+- **Needs:** the system Python with PyYAML (part of Fedora), Hermes and Claude Code.
 
 ### Automation pack: auto-deploy, drift check, "Needs you", Claude Desktop auto-update
 
@@ -647,6 +674,7 @@ install -Dm755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-d
 install -Dm755 shared/scripts/auto-deploy.sh           ~/ai/sysadmin/auto-deploy/auto-deploy.sh
 install -Dm755 shared/scripts/stack-facts.sh           ~/ai/sysadmin/stack-facts/stack-facts.sh
 install -Dm755 bluefin/scripts/restic-backup.sh        ~/ai/sysadmin/backup/restic-backup.sh
+install -Dm755 bluefin/scripts/model-watch.py          ~/ai/sysadmin/model-watch/model-watch.py
 install -Dm644 -t ~/ai/sysadmin/backup bluefin/backup/include.txt bluefin/backup/exclude.txt
 # restic backup, first time only (before its timer is enabled; needs the rclone remote "pcloud"):
 ~/ai/sysadmin/backup/restic-backup.sh init             # then copy the password into 1Password
@@ -657,12 +685,12 @@ git clone https://github.com/orielfrancis/workstation-automation.git ~/.local/sh
 install -Dm644 -t ~/.config/systemd/user bluefin/systemd/*.service bluefin/systemd/*.timer
 install -Dm644 -t ~/.config/systemd/user/uresourced.service.d bluefin/systemd/uresourced.service.d/restart.conf
 systemctl --user daemon-reload
-systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer
+systemctl --user enable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer model-watch.timer
 # The older notify-only Claude Desktop check is replaced by claude-desktop-autoupdate.timer:
 systemctl --user disable --now claude-desktop-update-check.timer
 
 # Check
-systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer
+systemctl --user list-timers brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer model-watch.timer
 ~/ai/sysadmin/auto-deploy/auto-deploy.sh ~/.local/share/auto-deploy/workstation-automation bluefin/deploy/manifest.txt --dry-run
 
 # Mac Mini (run on the Mac, from its clone of this repo)
@@ -740,7 +768,7 @@ files, then enable only that timer.
 ## Uninstall
 
 ```bash
-systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer
+systemctl --user disable --now brew-update.timer bluefin-health.timer brew-upgrade.timer clean-to-delete.timer brief-weekly.timer brief-monthly.timer obsidian-mirror.timer auto-deploy.timer claude-desktop-autoupdate.timer stack-facts.timer restic-backup.timer model-watch.timer
 
 # Move the files to the holding folder instead of deleting them
 mkdir -p ~/ai/_to_delete

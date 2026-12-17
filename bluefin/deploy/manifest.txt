@@ -14,6 +14,7 @@ deploy 755 bluefin/scripts/obsidian-vault-check.sh  ~/ai/sysadmin/obsidian/obsid
 deploy 755 bluefin/scripts/publish-notes.sh         ~/ai/sysadmin/publish-notes.sh
 deploy 755 shared/scripts/stack-facts.sh            ~/ai/sysadmin/stack-facts/stack-facts.sh
 deploy 755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
+deploy 755 bluefin/scripts/model-watch.py           ~/ai/sysadmin/model-watch/model-watch.py
 
 # Daily restic backup of the AI work to pCloud (script and lists)
 deploy 755 bluefin/scripts/restic-backup.sh         ~/ai/sysadmin/backup/restic-backup.sh
@@ -36,6 +37,8 @@ check 644 bluefin/systemd/claude-desktop-autoupdate.service ~/.config/systemd/us
 check 644 bluefin/systemd/claude-desktop-autoupdate.timer   ~/.config/systemd/user/claude-desktop-autoupdate.timer
 check 644 bluefin/systemd/clean-to-delete.service   ~/.config/systemd/user/clean-to-delete.service
 check 644 bluefin/systemd/clean-to-delete.timer     ~/.config/systemd/user/clean-to-delete.timer
+check 644 bluefin/systemd/model-watch.service       ~/.config/systemd/user/model-watch.service
+check 644 bluefin/systemd/model-watch.timer         ~/.config/systemd/user/model-watch.timer
 check 644 bluefin/systemd/obsidian-mirror.service   ~/.config/systemd/user/obsidian-mirror.service
 check 644 bluefin/systemd/obsidian-mirror.timer     ~/.config/systemd/user/obsidian-mirror.timer
 check 644 bluefin/systemd/restic-backup.service     ~/.config/systemd/user/restic-backup.service
