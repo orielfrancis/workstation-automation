@@ -613,8 +613,8 @@ leaves ports 1025 to 65535 open on every network.
 
 | Network | Zone | What can connect to the laptop |
 |---|---|---|
-| Main home network | `home` | SSH, Syncthing, T3 Code, Steam Remote Play and transfers, GSConnect, file sharing, discovery |
-| Tailscale | `trusted` | Everything |
+| Main home network | `home` | SSH, Syncthing, Steam Remote Play and transfers, GSConnect, file sharing, discovery |
+| Tailscale | `trusted` | Everything, also T3 Code (since 2026-12-17 only here) |
 | Every other network | `public` | Discovery only |
 
 It is not deployed automatically, because it needs root. Install a copy that only root can change:
