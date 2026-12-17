@@ -75,6 +75,8 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   run "Stack facts (both machines), last 2 runs" bash -c 'for f in "$HOME"/ai/notes/health/stack-facts-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; echo "--- $(basename "$f")"; tail -n 2 "$f"; done'
   # shellcheck disable=SC2016
   run "Claude Desktop auto-update" bash -c 'cat "$1" 2>/dev/null || echo "no status file"; echo "last runs:"; tail -n 3 "$HOME"/ai/notes/health/claude-desktop-autoupdate-*.log 2>/dev/null || echo "no log yet"' _ "$CD_STATUS"
+  # shellcheck disable=SC2016
+  run "Model watch (weekly), last run" bash -c 'for f in "$HOME"/ai/notes/health/model-watch-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; tail -n 1 "$f"; done'
   run "Hermes phone access"             "$HOME/ai/sysadmin/health/hermes-phone-check.sh"
   run "Open pull requests waiting for review (GitHub)" "$GH" api graphql -f query='{viewer{pullRequests(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:ASC}){nodes{url title createdAt}}}}' --jq '.data.viewer.pullRequests.nodes[] | "PR: \(.url) | \(.title) | opened \(.createdAt[0:10])"'
 } > "$RAW" 2>&1
@@ -201,6 +203,18 @@ for f in "$OUT_DIR"/claude-desktop-autoupdate-*.log; do
   last=$(tail -n 1 "$f")
   case "$last" in *" FAIL "*|*" ROLLBACK "*) need "**Claude Desktop:** ${last#* } (runbook section 5)" ;; esac
 done
+# model-watch: start (bluefin/tests/model-watch.test.sh runs the lines up to "end")
+for f in "$OUT_DIR"/model-watch-*.log; do
+  [ -e "$f" ] || continue
+  last=$(tail -n 1 "$f"); h=$(age_hours "${last%% *}")
+  case "$last" in
+    *" FAIL "*) need "**Model watch failed:** ${last#* FAIL }" ;;
+    *" WARN "*) need "**A model in use needs attention:** ${last#* WARN }" ;;
+    *" NEW "*)  need "**Model news, your decision:** ${last#* NEW }" ;;
+  esac
+  [ "$h" -gt 200 ] && need "**Not running:** model-watch last ran ${h}h ago (expected weekly)."
+done
+# model-watch: end
 # hermes-phone: start (bluefin/tests/hermes-phone-check.test.sh runs the lines up to "end")
 hp=$(sed -n '/^===== Hermes phone access/,/^===== [^H]/p' "$RAW" | grep -m1 -E '^(OK|OFF|FAIL) ')
 case "$hp" in

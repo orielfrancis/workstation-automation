@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for better versions of the AI models in use (report only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1h
+ExecStart=/usr/bin/python3 %h/ai/sysadmin/model-watch/model-watch.py watch
