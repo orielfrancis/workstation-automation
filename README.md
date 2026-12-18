@@ -28,8 +28,7 @@ bluefin/
 │   ├── lid-is-open.sh        PAM lid check (installed to /usr/local/bin/lid-is-open)
 │   ├── obsidian-mirror.sh    one-way copy of ~/ai/notes into the AI-Vault (95-Mirror)
 │   ├── obsidian-vault-check.sh  read-only AI-Vault health check
-│   ├── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
-│   └── publish-notes.sh      copy notes to ~/ai/notes, Syncthing notes and the vault (pubmdnotes)
+│   └── restic-backup.sh      daily encrypted, versioned backup of the AI work to pCloud
 ├── systemd/
 │   ├── auto-deploy.service    / .timer
 │   ├── bluefin-health.service / .timer
@@ -91,11 +90,13 @@ mac/
     ├── network-map-build.py  called by setup-map-build.sh: build the Network Map page
     ├── firewall-map-build.py called by setup-map-build.sh: build the Firewall Map page
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
-    ├── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
-    └── publish-notes.sh      Mac Mini version of publish-notes.sh (reads the macOS Obsidian vault list)
+    └── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
 shared/
+├── tests/
+│   └── publish-notes.test.sh  two pretend machines: stale copies, edits on both, undo (Mac and Linux)
 └── scripts/
     ├── auto-deploy.sh        pull main, deploy merged scripts, verify, report drift (both machines)
+    ├── publish-notes.sh      put a note in every notes location, from either machine (pubmdnotes)
     └── router-network-report.sh  read-only report, installed by hand on the home router
 ```
 
@@ -284,13 +285,22 @@ AI-Vault/.trash
 - **obsidian-vault-check.sh** (run by hand): read-only checks of the vault's
   folders, Obsidian settings, the Syncthing ignore rules, that pCloud has no
   sync pair for the vault, the mirror, sync-conflict copies and stray secrets.
-- **publish-notes.sh**: copies note files to `~/ai/notes`, the Syncthing
-  notes folder and the vault's `AI Sessions` folder. It finds the vault by
-  name in Obsidian's own vault list. `--archive` then moves each original into
-  a `published/` folder beside it; `--where` lists the three destinations.
-  The shell alias `pubmdnotes` runs it on every `.md` in `~/Downloads`.
-  `mac/scripts/publish-notes.sh` is the Mac Mini version: it reads the macOS
-  vault list and uses the Mac paths.
+- **publish-notes.sh** (`shared/scripts/`, the same file on every machine): puts
+  note files in `~/ai/notes`, the Syncthing notes folder and the vault's
+  `AI Sessions` folder. Run it on whichever machine you are working on. It finds
+  the vault by name in Obsidian's own vault list.
+  - **An old copy never replaces a newer one.** pCloud and Syncthing deliver at
+    different speeds, so a machine can hold an old copy for a while. Each publish
+    adds a line to a ledger that says which version replaced which. A copy that
+    the ledger knows as replaced is brought up to date, not spread.
+  - **Edits made apart on two machines are never merged by guesswork.** The script
+    changes nothing, names both files and exits with code 3. `--force FILE` settles it.
+  - **Every replaced version is saved** in `<syncshared>/.publish-history`, which
+    Syncthing shares. `--history NAME` lists them; `--force` on one brings it back.
+  - `--check` (read only) lists notes whose copies differ. `--archive` moves each
+    original into a `published/` folder beside it. `--downloads` does that for every
+    `.md` in `~/Downloads` (alias `pubmdnotes`). `--where` lists the places.
+  - Tests: `bash shared/tests/publish-notes.test.sh`
 
 ### Stack facts: what each machine really has
 
@@ -696,7 +706,7 @@ install -Dm755 bluefin/scripts/clean-to-delete.sh ~/bin/clean-to-delete.sh
 install -Dm755 bluefin/scripts/brief.sh           ~/ai/sysadmin/briefs/brief.sh
 install -Dm755 bluefin/scripts/obsidian-mirror.sh      ~/ai/sysadmin/obsidian/obsidian-mirror.sh
 install -Dm755 bluefin/scripts/obsidian-vault-check.sh ~/ai/sysadmin/obsidian/obsidian-vault-check.sh
-install -Dm755 bluefin/scripts/publish-notes.sh        ~/ai/sysadmin/publish-notes.sh
+install -Dm755 shared/scripts/publish-notes.sh         ~/ai/sysadmin/publish-notes.sh
 install -Dm755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 install -Dm755 shared/scripts/auto-deploy.sh           ~/ai/sysadmin/auto-deploy/auto-deploy.sh
 install -Dm755 shared/scripts/stack-facts.sh           ~/ai/sysadmin/stack-facts/stack-facts.sh
@@ -728,9 +738,9 @@ git clone https://github.com/orielfrancis/workstation-automation.git ~/dev/works
 # Every deploy: update the clone first (pull only; edits are made on the XPS through PRs).
 git -C ~/dev/workstation-automation pull --ff-only
 cd ~/dev/workstation-automation
-install -m755 mac/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh
+install -m755 shared/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh
 # Check: the deployed copy matches the repo (prints "same")
-cmp -s mac/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh && echo same
+cmp -s shared/scripts/publish-notes.sh ~/ai/sysadmin/publish-notes.sh && echo same
 # Hourly auto-deploy on the Mac (after this, merged Mac scripts deploy themselves)
 install -m755 -d ~/ai/sysadmin/auto-deploy
 install -m755 shared/scripts/auto-deploy.sh ~/ai/sysadmin/auto-deploy/auto-deploy.sh

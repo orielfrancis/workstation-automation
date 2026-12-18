@@ -11,7 +11,7 @@ deploy 755 bluefin/scripts/brief.sh                 ~/ai/sysadmin/briefs/brief.s
 deploy 755 bluefin/scripts/clean-to-delete.sh       ~/bin/clean-to-delete.sh
 deploy 755 bluefin/scripts/obsidian-mirror.sh       ~/ai/sysadmin/obsidian/obsidian-mirror.sh
 deploy 755 bluefin/scripts/obsidian-vault-check.sh  ~/ai/sysadmin/obsidian/obsidian-vault-check.sh
-deploy 755 bluefin/scripts/publish-notes.sh         ~/ai/sysadmin/publish-notes.sh
+deploy 755 shared/scripts/publish-notes.sh          ~/ai/sysadmin/publish-notes.sh
 deploy 755 shared/scripts/stack-facts.sh            ~/ai/sysadmin/stack-facts/stack-facts.sh
 deploy 755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 deploy 755 bluefin/scripts/model-watch.py           ~/ai/sysadmin/model-watch/model-watch.py
