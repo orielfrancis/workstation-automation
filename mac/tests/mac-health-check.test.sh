@@ -26,7 +26,7 @@ fresh() {
   fake osascript 'echo "${@: -1}" >> "$HOME/notices"'
   NOW=$(date -j -f "%Y-%m-%d %H:%M:%S" "2026-12-16 02:50:00" +%s)   # a Wednesday
   local j
-  for j in restic-backup stack-facts clean-to-delete auto-deploy ai-config-pull llm-wiki-backup wintermute-vault-pull setup-map rex-health; do
+  for j in restic-backup stack-facts clean-to-delete auto-deploy ai-config-pull llm-wiki-backup wintermute-vault-pull setup-map rex-health notes-sync; do
     echo "$(date -r $((NOW - 1800)) +%Y-%m-%dT%H:%M:%S%z) OK fine" > "$T/home/ai/notes/health/$j-$HOST.log"
   done
 }

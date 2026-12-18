@@ -32,7 +32,7 @@ CONFIG="$HOME/ai/notes/mac-config"
 MIN_FREE_GB=25; MAX_USED=80; MIN_MEM=10; MAX_BREW=15
 SECURITY_PKGS="openssl@3 ca-certificates gnupg 1password-cli"
 DAILY_JOBS="restic-backup stack-facts clean-to-delete"
-HOURLY_JOBS="auto-deploy ai-config-pull llm-wiki-backup wintermute-vault-pull setup-map rex-health"
+HOURLY_JOBS="auto-deploy ai-config-pull llm-wiki-backup wintermute-vault-pull setup-map rex-health notes-sync"
 
 ROWS=""; NEEDS=""; NOTES=""
 row()  { ROWS="$ROWS| $1 | $(printf '%s' "$2" | tr '|\n' '/ ') | $3 |"$'\n'; }

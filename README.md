@@ -93,9 +93,12 @@ mac/
     └── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
 shared/
 ├── tests/
+│   ├── notes-sync.test.sh     a pretend GitHub, web session and two machines (Mac and Linux)
 │   └── publish-notes.test.sh  two pretend machines: stale copies, edits on both, undo (Mac and Linux)
 └── scripts/
     ├── auto-deploy.sh        pull main, deploy merged scripts, verify, report drift (both machines)
+    ├── notes-setup.sh        connect a computer to the notes hub, or disconnect it
+    ├── notes-sync.py         keep the notes and the private notes hub on GitHub equal
     ├── publish-notes.sh      put a note in every notes location, from either machine (pubmdnotes)
     └── router-network-report.sh  read-only report, installed by hand on the home router
 ```
@@ -301,6 +304,42 @@ AI-Vault/.trash
     original into a `published/` folder beside it. `--downloads` does that for every
     `.md` in `~/Downloads` (alias `pubmdnotes`). `--where` lists the places.
   - Tests: `bash shared/tests/publish-notes.test.sh`
+
+### Notes hub: the same notes on every machine and in every Claude app
+
+The private repo `ai-notes` on GitHub is the source of truth for all notes. `notes-sync.py`
+runs every 5 minutes on each machine (launchd `com.oriel.notes-sync`, `notes-sync.timer`) and
+right after each `publish-notes.sh`. It adds GitHub to the local places and replaces none.
+
+- **Both ways.** A change on one machine, or in a Claude web session, reaches the hub and then
+  the other machine. `publish-notes.sh` writes the local places, so replaced versions are saved.
+- **Two edits of one note are joined** line by line. If the same lines changed, the hub version
+  stays, the other version is saved in `conflicts/` in the hub, and a desktop notice comes.
+- **An old copy is never uploaded.** If pCloud or Syncthing brings one back, it is replaced. If
+  somebody edited it, only the edit is joined with the newer text.
+- **It never deletes a note.** A missing note is written again. A note that was removed from the
+  hub stays on the machine.
+- **Secrets:** gitleaks scans each upload. A note with a possible secret stays on the machine.
+  `hub-excludes.txt` in the hub lists what never goes there.
+- **It stops by itself** if half of the notes are missing, or if more than 60 would change.
+- **Key:** each machine has its own deploy key, which opens only that one repo.
+- **Log:** `~/ai/notes/health/notes-sync-<host>.log`, read by the daily health reports.
+- **Look first:** `~/ai/sysadmin/notes-sync/notes-sync.py --dry-run` changes nothing.
+- **Tests:** `bash shared/tests/notes-sync.test.sh`
+
+**Set up a machine**, also a new one (needs `git`, `gh` signed in, `gitleaks`):
+
+```
+bash ~/ai/sysadmin/notes-sync/notes-setup.sh --prepare
+```
+
+Read the trial run. Then start the job:
+
+```
+bash ~/ai/sysadmin/notes-sync/notes-setup.sh --start
+```
+
+Undo (the notes stay): `bash ~/ai/sysadmin/notes-sync/notes-setup.sh --undo`
 
 ### Stack facts: what each machine really has
 
@@ -709,6 +748,7 @@ install -Dm755 bluefin/scripts/obsidian-vault-check.sh ~/ai/sysadmin/obsidian/ob
 install -Dm755 shared/scripts/publish-notes.sh         ~/ai/sysadmin/publish-notes.sh
 install -Dm755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 install -Dm755 shared/scripts/auto-deploy.sh           ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+install -Dm755 -t ~/ai/sysadmin/notes-sync shared/scripts/notes-sync.py shared/scripts/notes-setup.sh   # then "Notes hub" above
 install -Dm755 shared/scripts/stack-facts.sh           ~/ai/sysadmin/stack-facts/stack-facts.sh
 install -Dm755 bluefin/scripts/restic-backup.sh        ~/ai/sysadmin/backup/restic-backup.sh
 install -Dm755 bluefin/scripts/model-watch.py          ~/ai/sysadmin/model-watch/model-watch.py
@@ -764,6 +804,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.rex-health.pli
 install -m644 mac/launchd/com.oriel.stack-facts.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.stack-facts.plist
 # Undo: launchctl bootout gui/$(id -u)/com.oriel.stack-facts, then move the plist to ~/ai/_to_delete/
+# Notes hub (auto-deploy installs the scripts; notes-setup.sh makes the key and installs the job)
+bash ~/ai/sysadmin/notes-sync/notes-setup.sh --prepare
+bash ~/ai/sysadmin/notes-sync/notes-setup.sh --start
+# Undo: bash ~/ai/sysadmin/notes-sync/notes-setup.sh --undo
 # Setup Map (after ~/dev/stack-map is cloned with its read-only deploy key; needs: brew install yq jq)
 install -m644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oriel.setup-map-build.plist

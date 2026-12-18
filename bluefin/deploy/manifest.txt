@@ -12,6 +12,8 @@ deploy 755 bluefin/scripts/clean-to-delete.sh       ~/bin/clean-to-delete.sh
 deploy 755 bluefin/scripts/obsidian-mirror.sh       ~/ai/sysadmin/obsidian/obsidian-mirror.sh
 deploy 755 bluefin/scripts/obsidian-vault-check.sh  ~/ai/sysadmin/obsidian/obsidian-vault-check.sh
 deploy 755 shared/scripts/publish-notes.sh          ~/ai/sysadmin/publish-notes.sh
+deploy 755 shared/scripts/notes-sync.py             ~/ai/sysadmin/notes-sync/notes-sync.py
+deploy 755 shared/scripts/notes-setup.sh            ~/ai/sysadmin/notes-sync/notes-setup.sh
 deploy 755 shared/scripts/stack-facts.sh            ~/ai/sysadmin/stack-facts/stack-facts.sh
 deploy 755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 deploy 755 bluefin/scripts/model-watch.py           ~/ai/sysadmin/model-watch/model-watch.py
@@ -39,6 +41,8 @@ check 644 bluefin/systemd/clean-to-delete.service   ~/.config/systemd/user/clean
 check 644 bluefin/systemd/clean-to-delete.timer     ~/.config/systemd/user/clean-to-delete.timer
 check 644 bluefin/systemd/model-watch.service       ~/.config/systemd/user/model-watch.service
 check 644 bluefin/systemd/model-watch.timer         ~/.config/systemd/user/model-watch.timer
+check 644 bluefin/systemd/notes-sync.service        ~/.config/systemd/user/notes-sync.service
+check 644 bluefin/systemd/notes-sync.timer          ~/.config/systemd/user/notes-sync.timer
 check 644 bluefin/systemd/obsidian-mirror.service   ~/.config/systemd/user/obsidian-mirror.service
 check 644 bluefin/systemd/obsidian-mirror.timer     ~/.config/systemd/user/obsidian-mirror.timer
 check 644 bluefin/systemd/restic-backup.service     ~/.config/systemd/user/restic-backup.service

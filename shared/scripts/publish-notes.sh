@@ -10,6 +10,7 @@
 #   publish-notes.sh --check              read only: list notes whose copies differ
 #   publish-notes.sh --history NAME       list the saved versions of one note
 #   publish-notes.sh --where              show the places and whether each one exists
+#   publish-notes.sh --versions NAME      for scripts: what the ledger knows about one note
 #
 # Places (the same three on every machine; Craft is written by Claude, not by this script):
 #   1. ~/ai/notes                    pCloud
@@ -26,6 +27,9 @@
 #     both files are named, and --force FILE settles it.
 #   - Every version that is replaced is saved first, so nothing is lost.
 # Ledgers and saved versions: <syncshared>/.publish-history (Syncthing shares it).
+#
+# After a publish it starts notes-sync.py, which uploads the notes to the private GitHub repo (the
+# notes hub). Without that job on this machine, or without a network, the three places still work.
 #
 # Exit codes: 0 all done, 1 error, 3 at least one note needs your decision or is still arriving.
 # Undo a publish: --history NAME shows the saved versions; run --force on the one you want back.
@@ -387,6 +391,13 @@ case "${1:-}" in
   --history)
     [ -n "${2:-}" ] || { echo "Give a note name. Run: $0 --help"; exit 1; }
     show_history "$2"; exit 0 ;;
+  --versions)
+    [ -n "${2:-}" ] || { echo "Give a note name. Run: $0 --help"; exit 1; }
+    read_ledger "$(basename "$2")"
+    [ "$TIP_COUNT" -eq 1 ] && echo "current $HEAD_SHA $HEAD_EPOCH $HEAD_HOST"
+    for f in $TIPS; do echo "tip $f"; done
+    for f in $KNOWN; do echo "known $f"; done
+    exit 0 ;;
   --downloads)
     ARCHIVE=1; shift
     set -- "$DOWNLOADS"/*.md ;;
@@ -433,6 +444,15 @@ msg="Done: $done_n published to ${#DESTS[@]} places"
 [ "$wait_n" -gt 0 ] && msg="$msg; $wait_n NOT published, see above"
 [ "$err_n" -gt 0 ] && msg="$msg; $err_n FAILED, see above"
 echo "$msg."
+
+# Upload to the notes hub now, not at the next 5-minute run. The job starts this script too, and sets
+# NOTES_SYNC_RUNNING, so the two never call each other in a circle. Not in the tests (PN_NOTES).
+HUB_SYNC="$HOME/ai/sysadmin/notes-sync/notes-sync.py"
+if [ -z "${NOTES_SYNC_RUNNING:-}${PN_NOTES:-}" ] && [ "$done_n" -gt 0 ] &&
+   [ -f "$HUB_SYNC" ] && [ -f "$HOME/.local/state/notes-sync/last-ok" ]; then
+  python3 "$HUB_SYNC" || echo "The notes are in all local places. The sync job tries the upload again within 5 minutes."
+fi
+
 if [ -z "$VAULT" ]; then
   echo "WARNING: the Obsidian AI-Vault was not found, so it has no copy. Set AI_VAULT_PATH in $0."
   exit 1
