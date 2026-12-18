@@ -322,6 +322,7 @@ $("lede").replaceChildren(...rich((I.page && I.page.lede) || ""));
   if (/^https?:$/.test(location.protocol)) {   // these two pages have no copy in the vault
     bits.push(" · ", h("a", {href: setupMapHref() + "network/"}, "Network Map →"));
     bits.push(" · ", h("a", {href: setupMapHref() + "firewall/"}, "Firewall Map →"));
+    bits.push(" · ", h("a", {href: setupMapHref() + "notes/"}, "Notes Map →"));
   }
   m.replaceChildren(...bits);
 })();
