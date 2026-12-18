@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the notes and the private notes hub on GitHub equal
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=15min
+ExecStart=/usr/bin/python3 %h/ai/sysadmin/notes-sync/notes-sync.py
+Nice=10

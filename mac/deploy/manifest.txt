@@ -4,6 +4,12 @@
 deploy 755 shared/scripts/auto-deploy.sh   ~/ai/sysadmin/auto-deploy/auto-deploy.sh
 deploy 755 shared/scripts/publish-notes.sh  ~/ai/sysadmin/publish-notes.sh
 
+# Notes hub: keep ~/ai/notes and the private GitHub repo ai-notes equal, every 5 minutes
+# (scripts deployed; the launchd agent is check only, notes-setup.sh installs it)
+deploy 755 shared/scripts/notes-sync.py   ~/ai/sysadmin/notes-sync/notes-sync.py
+deploy 755 shared/scripts/notes-setup.sh  ~/ai/sysadmin/notes-sync/notes-setup.sh
+check 644 mac/launchd/com.oriel.notes-sync.plist ~/Library/LaunchAgents/com.oriel.notes-sync.plist
+
 # launchd agent: check only (loading a changed agent is done by hand)
 check 644 mac/launchd/com.oriel.workstation-automation-deploy.plist ~/Library/LaunchAgents/com.oriel.workstation-automation-deploy.plist
 
