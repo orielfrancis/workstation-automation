@@ -49,6 +49,8 @@ deploy 755 mac/scripts/network-map-build.py ~/ai/sysadmin/setup-map/network-map-
 deploy 644 mac/setup-map/network-template.html ~/ai/sysadmin/setup-map/network-template.html
 deploy 755 mac/scripts/firewall-map-build.py ~/ai/sysadmin/setup-map/firewall-map-build.py
 deploy 644 mac/setup-map/firewall-template.html ~/ai/sysadmin/setup-map/firewall-template.html
+deploy 755 mac/scripts/notes-map-build.py ~/ai/sysadmin/setup-map/notes-map-build.py
+deploy 644 mac/setup-map/notes-template.html ~/ai/sysadmin/setup-map/notes-template.html
 deploy 755 mac/scripts/setup-map-serve.py ~/ai/sysadmin/setup-map/setup-map-serve.py
 check 644 mac/launchd/com.oriel.setup-map-build.plist ~/Library/LaunchAgents/com.oriel.setup-map-build.plist
 check 644 mac/launchd/com.oriel.setup-map-serve.plist ~/Library/LaunchAgents/com.oriel.setup-map-serve.plist

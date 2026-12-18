@@ -56,7 +56,8 @@ mac/
 │   ├── template.html         Setup Map page (generic renderer; the data comes from stack-map)
 │   ├── system-template.html  System Map page (the Nov 7 layout, data-driven; IBM Plex embedded)
 │   ├── network-template.html Network Map page (takes its fonts from system-template.html)
-│   └── firewall-template.html Firewall Map page (takes its fonts from system-template.html)
+│   ├── firewall-template.html Firewall Map page (takes its fonts from system-template.html)
+│   └── notes-template.html   Notes Map page (takes its fonts from system-template.html)
 ├── tests/
 │   ├── fixtures/setup-map.sample.yaml  made-up inventory for the Setup Map tests and previews
 │   ├── setup-map-build.test.sh         tests for the Setup Map build (bash mac/tests/...)
@@ -64,6 +65,7 @@ mac/
 │   ├── system-map-build.test.sh        tests for the System Map build
 │   ├── network-map-build.test.sh       tests for the Network Map build (Mac and Linux)
 │   ├── firewall-map-build.test.sh      tests for the Firewall Map build (Mac and Linux)
+│   ├── notes-map-build.test.sh         tests for the Notes Map build (Mac and Linux)
 │   ├── fixtures/network-map.sample.yaml made-up plan for the Network Map tests
 │   ├── fixtures/system-map.sample.yaml made-up inventory for the System Map tests
 │   ├── rex-health.test.sh              tests for the Rex health check (bash mac/tests/...)
@@ -89,6 +91,7 @@ mac/
     ├── system-map-build.sh   called by setup-map-build.sh: build the System Map page
     ├── network-map-build.py  called by setup-map-build.sh: build the Network Map page
     ├── firewall-map-build.py called by setup-map-build.sh: build the Firewall Map page
+    ├── notes-map-build.py    called by setup-map-build.sh: build the Notes Map page
     ├── to-markdown.sh        by hand: convert study PDFs and documents to Markdown (MarkItDown)
     └── wintermute-vault-pull.sh  hourly: pull wintermute-lab's vault read-only; alert on rewrite, secret, silence
 shared/
@@ -556,6 +559,17 @@ logs, notices and reports say what happened.
   that answers on no door counts as silent, not as wrong. The page is on the tailnet only
   (`/map/firewall/`), with no vault copy. The result is the `; firewall ...` part of the Setup Map's
   log line. Tests: `bash mac/tests/firewall-map-build.test.sh`.
+- **Notes Map (Mac, hourly, same run as the Setup Map).**
+  `mac/scripts/notes-map-build.py` builds a page that shows how the notes travel: which Claude app
+  writes them, the notes hub, and every place that gets a copy. You can follow one note step by
+  step. The boxes, lines and steps are `shared/notes-map.yaml` in the private stack-map repo. Each
+  run only reads. It compares every note of the hub (the Mac's own copy of it) with each folder,
+  reads the memory of the nightly Craft check, and reads the last log line of each job. A note that
+  is newer than the `late` time of a place is "on the way", not wrong. A place that is behind, a
+  job that is late or failed, or a waiting conflict gives WARN and one notice. The page is on the
+  tailnet only (`/map/notes/`), with no vault copy, because it shows the names of notes. The result
+  is the `; notes ...` part of the Setup Map's log line. Tests:
+  `bash mac/tests/notes-map-build.test.sh`.
 - **Network Map (Mac, hourly, same run as the Setup Map).**
   `mac/scripts/network-map-build.py` builds a page of the home network: networks, devices,
   Tailscale, DNS and the router's health. It compares two records that are kept apart:

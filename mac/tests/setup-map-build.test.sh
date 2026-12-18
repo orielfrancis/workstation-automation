@@ -33,6 +33,7 @@ setup() {
   export SM_SYSTEM_SCRIPT=""   # System Map stage off, except in the tests that turn it on
   export SM_NETWORK_SCRIPT=""   # Network Map stage off, except in the tests that turn it on
   export SM_FIREWALL_SCRIPT=""  # Firewall Map stage off in the same way
+  export SM_NOTES_SCRIPT=""     # Notes Map stage off in the same way
   export SM_REPO=""   # pull off, except in the tests that turn it on
 }
 
@@ -443,6 +444,26 @@ test_firewall_runs_once_when_setup_fails() {
   printf 'parts: [\n' > "$T/inv.yaml"; run
   check "still ran" has "$(last_line)" "firewall rebuilt" && check "once" eq "$(wc -l < "$T/fw.runs" | tr -d ' ')" 1
 }
+stub_notes() {  # stub_notes FRAGMENT RC: a stand-in for notes-map-build.py
+  printf '#!/bin/bash\necho x >> "%s/notes.runs"\necho "%s"\nexit %s\n' "$T" "$1" "$2" > "$T/notes.sh"
+  chmod +x "$T/notes.sh"; export SM_NOTES_SCRIPT="$T/notes.sh"
+}
+test_notes_fragment_and_levels() {
+  stub_notes "notes rebuilt notes=2 places=3/3 jobs=1/1" 0; run; rc=$?
+  check "exit 0" eq "$rc" 0 && check "fragment last" has "$(last_line)" " ; notes rebuilt notes=2 places=3/3 jobs=1/1" &&
+  { stub_notes "notes rebuilt notes=2 places=2/3 jobs=1/1" 3; run; check "WARN" has "$(last_line)" " WARN "; } &&
+  { stub_notes "notes FAIL x (old page kept)" 1; run --force; rc=$?
+    check "exit 1" eq "$rc" 1 && check "Setup Map still built" has "$(page)" '"agent-one"'; }
+}
+test_notes_runs_once_when_setup_fails() {
+  stub_notes "notes rebuilt notes=2 places=3/3 jobs=1/1" 0
+  printf 'parts: [\n' > "$T/inv.yaml"; run
+  check "still ran" has "$(last_line)" "notes rebuilt" && check "once" eq "$(wc -l < "$T/notes.runs" | tr -d ' ')" 1
+}
+test_preview_never_builds_the_notes_map() {
+  unset SM_NOTES_SCRIPT; run
+  check "no notes part" hasnt "$(last_line)" "; notes"
+}
 test_preview_never_tries_the_doors() {
   unset SM_FIREWALL_SCRIPT; run
   check "no firewall part" hasnt "$(last_line)" "firewall"
@@ -549,7 +570,8 @@ test_pull_refuses_rewritten_history test_pull_refuses_another_branch test_pull_m
 test_preview_never_pulls
 test_network_fragment_appended test_network_warn_and_fail_levels test_network_runs_once_when_setup_fails
 test_preview_never_asks_the_router test_firewall_fragment_and_levels test_firewall_runs_once_when_setup_fails
-test_preview_never_tries_the_doors"
+test_preview_never_tries_the_doors
+test_notes_fragment_and_levels test_notes_runs_once_when_setup_fails test_preview_never_builds_the_notes_map"
 
 for t in $TESTS; do
   setup
