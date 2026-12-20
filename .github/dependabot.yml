@@ -1,0 +1,11 @@
+# Dependabot: once a month, a pull request when a pinned GitHub Action has a newer release.
+# The actions are pinned to exact commits (a tag can be moved; a commit cannot).
+# Oriel reviews and merges these PRs like any other. Nothing updates by itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
