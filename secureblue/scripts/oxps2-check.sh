@@ -65,6 +65,11 @@ t "rpm-ostreed-automatic.timer active (secureblue)" systemctl is-active rpm-ostr
 t "clean-to-delete.timer active" systemctl --user is-active clean-to-delete.timer
 t "last clean-to-delete run OK (3 days)" log_ok "$HEALTH/clean-to-delete-$HOST.log" 72
 
+say "Backup"
+t "restic-backup.timer active" systemctl --user is-active restic-backup.timer
+# After a long time off, the backup starts 15 minutes after boot and can still be running now.
+t "last backup OK (26 h) or running now" sh -c "systemctl --user is-active -q restic-backup.service || { f='$HEALTH/restic-backup-$HOST.log'; [ -f \"\$f\" ] && tail -n1 \"\$f\" | grep -q ' OK ' && [ \$(( \$(date +%s) - \$(stat -c %Y \"\$f\") )) -le 93600 ]; }"
+
 say "secureblue hardening (expected: disabled)"
 for r in set-container-userns set-unconfined-userns set-xwayland; do
   say "$(printf '  %-24s %s' "$r" "$(ujust "$r" status 2>/dev/null | tail -n1)")"

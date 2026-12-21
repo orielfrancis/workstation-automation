@@ -1,7 +1,7 @@
 # secureblue laptop (oxps2) deploy manifest, read by shared/scripts/auto-deploy.sh (auto-deploy.timer, hourly).
 # A rarely used spare laptop: the notes-hub scripts, Flatpak updates, the health report and the
-# _to_delete cleanup. Nothing from bluefin/ that needs
-# Syncthing, the AI-Vault, restic, Hermes or Claude Desktop.
+# _to_delete cleanup and the restic backup to pCloud. Nothing from bluefin/ that needs
+# Syncthing, the AI-Vault, Hermes or Claude Desktop.
 #   deploy = installed automatically once merged to main, then verified (previous kept as .prev)
 #   check  = compared only; a difference is reported as DRIFT and applied by hand
 # Format: ACTION MODE SOURCE DEST   (DEST may start with ~/)
@@ -14,6 +14,11 @@ deploy 755 shared/scripts/notes-setup.sh            ~/ai/sysadmin/notes-sync/not
 deploy 755 secureblue/scripts/flatpak-update.sh   ~/ai/sysadmin/flatpak-update/flatpak-update.sh
 deploy 755 secureblue/scripts/oxps2-check.sh      ~/ai/sysadmin/oxps2/oxps2-check.sh
 deploy 755 bluefin/scripts/clean-to-delete.sh     ~/bin/clean-to-delete.sh
+# Daily restic backup to pCloud: Bluefin's script, with this laptop's lists and machine.conf
+deploy 755 bluefin/scripts/restic-backup.sh       ~/ai/sysadmin/backup/restic-backup.sh
+deploy 644 secureblue/backup/include.txt          ~/ai/sysadmin/backup/include.txt
+deploy 644 secureblue/backup/exclude.txt          ~/ai/sysadmin/backup/exclude.txt
+deploy 644 secureblue/backup/machine.conf         ~/ai/sysadmin/backup/machine.conf
 
 # systemd user units: check only. The timer and notes-sync units are the same files as on Bluefin.
 check 644 secureblue/systemd/auto-deploy.service    ~/.config/systemd/user/auto-deploy.service
@@ -26,3 +31,5 @@ check 644 secureblue/systemd/oxps2-health.service   ~/.config/systemd/user/oxps2
 check 644 secureblue/systemd/oxps2-health.timer     ~/.config/systemd/user/oxps2-health.timer
 check 644 bluefin/systemd/clean-to-delete.service   ~/.config/systemd/user/clean-to-delete.service
 check 644 bluefin/systemd/clean-to-delete.timer     ~/.config/systemd/user/clean-to-delete.timer
+check 644 bluefin/systemd/restic-backup.service     ~/.config/systemd/user/restic-backup.service
+check 644 secureblue/systemd/restic-backup.timer    ~/.config/systemd/user/restic-backup.timer

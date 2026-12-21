@@ -132,5 +132,19 @@ n=$(wc -l < "$LOGFILE")
 ( flock 9; rb run ) 9> "$HOME/.local/state/restic-backup/lock"
 check "a second run at the same time does nothing" lines "$n"
 teardown
+
+# --- the secureblue laptop's machine.conf: own password file, no databases, no Open WebUI ---
+# RB_REPO from setup() still points at the local test repository; machine.conf keeps it.
+setup
+cp "$SOURCE/../secureblue/backup/machine.conf" "$T/app/machine.conf"
+RB_PASSWORD_FILE="$HOME/.config/restic/oxps2-password"
+rb init; check "secureblue: init uses its own password file" [ -s "$RB_PASSWORD_FILE" ]
+check "secureblue: no Bluefin password file is made" [ ! -e "$HOME/.config/restic/bluefin-password" ]
+rb run; check "secureblue: a run without databases or Open WebUI is OK" has " OK " "$(last)"
+check "secureblue: it says there is nothing to copy" has "no databases to copy on this machine" "$(last)"
+check "secureblue: no notice for a normal run" [ ! -e "$T/notices" ]
+check "secureblue: files are saved" has "$HOME/ai/notes/a note.md" "$(restic -r "$T/repo" --password-file "$RB_PASSWORD_FILE" ls latest)"
+check "secureblue: its password file is left out" hasnt "oxps2-password" "$(restic -r "$T/repo" --password-file "$RB_PASSWORD_FILE" ls latest)"
+teardown
 echo "Test folder: $T"
 exit "$FAILED"
