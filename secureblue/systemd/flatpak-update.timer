@@ -1,0 +1,11 @@
+[Unit]
+Description=Flatpak app updates: 10 minutes after boot, then daily
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1d
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
