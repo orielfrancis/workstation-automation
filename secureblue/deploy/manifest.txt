@@ -1,0 +1,18 @@
+# secureblue laptop (oxps2) deploy manifest, read by shared/scripts/auto-deploy.sh (auto-deploy.timer, hourly).
+# A rarely used spare laptop: only the notes-hub scripts. Nothing from bluefin/ that needs
+# Syncthing, the AI-Vault, restic, Hermes or Claude Desktop.
+#   deploy = installed automatically once merged to main, then verified (previous kept as .prev)
+#   check  = compared only; a difference is reported as DRIFT and applied by hand
+# Format: ACTION MODE SOURCE DEST   (DEST may start with ~/)
+
+# Scripts: deployed automatically
+deploy 755 shared/scripts/auto-deploy.sh            ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+deploy 755 shared/scripts/publish-notes.sh          ~/ai/sysadmin/publish-notes.sh
+deploy 755 shared/scripts/notes-sync.py             ~/ai/sysadmin/notes-sync/notes-sync.py
+deploy 755 shared/scripts/notes-setup.sh            ~/ai/sysadmin/notes-sync/notes-setup.sh
+
+# systemd user units: check only. The timer and notes-sync units are the same files as on Bluefin.
+check 644 secureblue/systemd/auto-deploy.service    ~/.config/systemd/user/auto-deploy.service
+check 644 bluefin/systemd/auto-deploy.timer         ~/.config/systemd/user/auto-deploy.timer
+check 644 bluefin/systemd/notes-sync.service        ~/.config/systemd/user/notes-sync.service
+check 644 bluefin/systemd/notes-sync.timer          ~/.config/systemd/user/notes-sync.timer

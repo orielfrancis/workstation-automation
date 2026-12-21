@@ -1,0 +1,44 @@
+# secureblue laptop (oxps2)
+
+Dell XPS 13 with secureblue (hardened Fedora Atomic). A spare laptop, used rarely.
+It gets only the notes-hub scripts, kept current by auto-deploy.
+
+| File | What it is |
+| --- | --- |
+| `deploy/manifest.txt` | What auto-deploy installs (deploy) or only compares (check) on this laptop |
+| `systemd/auto-deploy.service` | The Bluefin unit with this laptop's manifest. The timer is `bluefin/systemd/auto-deploy.timer` |
+
+## Install (once, after the merge)
+
+Make the pull-only clone that auto-deploy uses:
+
+```
+D=~/.local/share/auto-deploy
+mkdir -p $D
+git clone https://github.com/orielfrancis/workstation-automation.git $D/workstation-automation
+```
+
+Install the script and the units, then start the timer:
+
+```
+R=$D/workstation-automation
+install -Dm755 $R/shared/scripts/auto-deploy.sh ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+U=~/.config/systemd/user
+install -m644 $R/secureblue/systemd/auto-deploy.service $U/
+install -m644 $R/bluefin/systemd/auto-deploy.timer $U/
+systemctl --user daemon-reload
+systemctl --user enable --now auto-deploy.timer
+systemctl --user start auto-deploy.service
+```
+
+Expected result: `~/ai/notes/health/auto-deploy-oxps2.log` has a new line with `OK`.
+
+## Undo
+
+```
+systemctl --user disable --now auto-deploy.timer
+mv ~/.config/systemd/user/auto-deploy.* ~/ai/_to_delete/
+systemctl --user daemon-reload
+```
+
+The notes-hub scripts stay where they are and keep working.
