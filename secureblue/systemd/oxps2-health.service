@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily read-only health report for oxps2
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=5min
+ExecStart=/bin/bash %h/ai/sysadmin/oxps2/oxps2-check.sh --report

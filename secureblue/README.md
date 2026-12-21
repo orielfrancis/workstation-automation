@@ -1,11 +1,16 @@
 # secureblue laptop (oxps2)
 
 Dell XPS 13 with secureblue (hardened Fedora Atomic). A spare laptop, used rarely.
-It gets only the notes-hub scripts, kept current by auto-deploy.
+It gets the notes-hub scripts, Flatpak updates, a daily health report and the `_to_delete`
+cleanup, kept current by auto-deploy. secureblue itself stages OS updates
+(`rpm-ostreed-automatic.timer`) and upgrades Homebrew (`brew-upgrade.timer`); these are not duplicated.
 
 | File | What it is |
 | --- | --- |
 | `deploy/manifest.txt` | What auto-deploy installs (deploy) or only compares (check) on this laptop |
+| `scripts/flatpak-update.sh` | Daily Flatpak app update: 10 minutes after boot, only on the charger, only with 5 GB free. Never restarts anything |
+| `scripts/oxps2-check.sh` | Read-only status. `--report` writes `~/ai/notes/health/oxps2-<date>.md` and notifies on CHECK |
+| `systemd/flatpak-update.*`, `systemd/oxps2-health.*` | Their user timers. The cleanup uses `bluefin/scripts/clean-to-delete.sh` and its Bluefin units |
 | `systemd/auto-deploy.service` | The Bluefin unit with this laptop's manifest. The timer is `bluefin/systemd/auto-deploy.timer` |
 
 ## Install (once, after the merge)
@@ -32,6 +37,33 @@ systemctl --user start auto-deploy.service
 ```
 
 Expected result: `~/ai/notes/health/auto-deploy-oxps2.log` has a new line with `OK`.
+
+## Install the timers (once, after the merge that adds them)
+
+Auto-deploy installs the scripts within the hour. Then install and start the units:
+
+```
+R=~/.local/share/auto-deploy/workstation-automation
+U=~/.config/systemd/user
+install -m644 $R/secureblue/systemd/flatpak-update.* $U/
+install -m644 $R/secureblue/systemd/oxps2-health.* $U/
+install -m644 $R/bluefin/systemd/clean-to-delete.* $U/
+systemctl --user daemon-reload
+systemctl --user enable --now flatpak-update.timer
+systemctl --user enable --now oxps2-health.timer
+systemctl --user enable --now clean-to-delete.timer
+```
+
+Logs: `~/ai/notes/health/flatpak-update-oxps2.log`, `oxps2-health-oxps2.log`,
+`clean-to-delete-oxps2.log`. Report: `~/ai/notes/health/oxps2-<date>.md`.
+
+Undo the timers:
+
+```
+systemctl --user disable --now flatpak-update.timer
+systemctl --user disable --now oxps2-health.timer
+systemctl --user disable --now clean-to-delete.timer
+```
 
 ## Undo
 

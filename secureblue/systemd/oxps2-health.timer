@@ -1,0 +1,10 @@
+[Unit]
+Description=oxps2 health report: 20 minutes after boot, then daily
+
+[Timer]
+OnBootSec=20min
+OnUnitActiveSec=1d
+Persistent=true
+
+[Install]
+WantedBy=timers.target

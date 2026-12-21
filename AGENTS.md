@@ -19,7 +19,7 @@ These rules are mandatory.
 - The Claude call must keep write and network tools blocked (`--disallowedTools`).
 
 ## Scripts must pass ShellCheck
-- Run `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh shared/scripts/*.sh` before proposing a change.
+- Run `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh shared/scripts/*.sh secureblue/scripts/*.sh` before proposing a change.
   No warnings or errors; `info` notes are fine when the code is intentional.
 - Bash scripts: `#!/usr/bin/env bash`; quote variables.
 - Exception: `mac/scripts/*.sh` and `shared/scripts/*.sh` (run on both machines)
@@ -29,6 +29,7 @@ These rules are mandatory.
 - Exception: `shared/scripts/router-network-report.sh` runs on the home router, so it is
   BusyBox `sh` with `#!/bin/sh`. It must stay read-only: it changes no setting and writes
   no file. It is installed on the router by hand (README "Network Map"), never by auto-deploy.
+- `secureblue/scripts/*.sh` run only on the secureblue laptop: `#!/usr/bin/env bash`, same lint.
 - Exception: `bluefin/scripts/lid-is-open.sh` is intentionally POSIX `sh`
   with `#!/bin/sh` and shell built-ins only, because PAM (`pam_exec`) runs it
   with a minimal environment. Don't convert it to bash.
@@ -84,7 +85,7 @@ These rules are mandatory.
 - `.devcontainer/` is for authoring and linting only. Never run the
   automation scripts, `systemctl`, `brew` or `flatpak` inside the container;
   they target the Bluefin host.
-- Lint with `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh shared/scripts/*.sh` before proposing a
+- Lint with `shellcheck -S warning bluefin/scripts/*.sh mac/scripts/*.sh shared/scripts/*.sh secureblue/scripts/*.sh` before proposing a
   script change.
 - Commit, sign and push only on the host. The GPG key is not in the container.
 - Never add host mounts of `~/.ssh`, `~/.gnupg` or any credentials to

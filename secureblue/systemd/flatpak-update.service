@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the user's Flatpak apps (oxps2, only on the charger)
+Wants=network-online.target
+After=network-online.target
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30min
+Nice=10
+ExecStart=/bin/bash %h/ai/sysadmin/flatpak-update/flatpak-update.sh
