@@ -83,7 +83,7 @@ rclone config create pcloud pcloud
 ~/ai/sysadmin/backup/restic-backup.sh init
 ```
 
-3. Save the password in 1Password as `restic-oxps2`. Without it, the backup cannot be restored.
+3. Save the password in 1Password as `restic-secureblue`. Without it, the backup cannot be restored.
 4. Install the units and run the first backup:
 
 ```
