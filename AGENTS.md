@@ -56,7 +56,8 @@ These rules are mandatory.
 - Check the diff for personal details before every commit.
 
 ## Deploys go through auto-deploy
-- Merging to `main` deploys every `deploy` line of `bluefin/deploy/manifest.txt`
+- Merging to `main` deploys every `deploy` line of `bluefin/deploy/manifest.txt`,
+  `secureblue/deploy/manifest.txt`
   and `mac/deploy/manifest.txt` within the hour. Treat a merge as a deploy.
 - A new script that should run somewhere goes into the right manifest. Units,
   launchd plists and sudo-level files are `check` lines: never `deploy`.
