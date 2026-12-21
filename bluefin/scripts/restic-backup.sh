@@ -36,11 +36,18 @@ umask 077
 export PATH="/usr/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# Another machine puts its own settings in machine.conf beside the script (the secureblue laptop:
+# secureblue/backup/machine.conf). Bluefin has no such file and uses the defaults below.
+if [ -f "$HERE/machine.conf" ]; then
+  # shellcheck source=/dev/null
+  . "$HERE/machine.conf"
+fi
 HOST=$(hostname -s)
 LOG="$HOME/ai/notes/health/restic-backup-$HOST.log"
 STATE="$HOME/.local/state/restic-backup"       # work files and database copies, overwritten each run
-PASSWORD_FILE="$HOME/.config/restic/bluefin-password"
-# The RB_* settings exist for bluefin/tests/restic-backup.test.sh. Normal use never sets them.
+PASSWORD_FILE="${RB_PASSWORD_FILE:-$HOME/.config/restic/bluefin-password}"
+# The RB_* settings exist for bluefin/tests/restic-backup.test.sh and for machine.conf.
+# On Bluefin, normal use never sets them.
 export RESTIC_REPOSITORY="${RB_REPO:-rclone:pcloud:Backups/restic-bluefin}"
 export RESTIC_PASSWORD_FILE="$PASSWORD_FILE"
 NOTIFY="${RB_NOTIFY:-notify-send}"
@@ -49,7 +56,9 @@ RETRY_WAIT="${RB_RETRY_WAIT:-60}"              # seconds between tries while the
 TRY_TIMEOUT="${RB_TRY_TIMEOUT:-120}"            # seconds for one try; restic alone can retry for 15 minutes
 MAX_UPLOAD_MB="${RB_MAX_UPLOAD_MB:-2000}"      # a larger daily upload is a warning
 WEBUI_CONTAINER="open-webui"
-DB_ROOTS=(.hermes .t3 .local/state/rex)        # folders whose SQLite databases are copied safely
+WEBUI="${RB_WEBUI:-1}"                         # 0: this machine has no Open WebUI container
+# Folders whose SQLite databases are copied safely. RB_DB_ROOTS="" means none on this machine.
+read -r -a DB_ROOTS <<< "${RB_DB_ROOTS-.hermes .t3 .local/state/rex}"
 # Every snapshot belongs to one group, also after include.txt changes. restic's default groups
 # by path, and then old snapshots of a changed list would never be pruned.
 GROUP="host,tags"
@@ -213,6 +222,10 @@ with tempfile.TemporaryDirectory() as tmp, tarfile.open(fileobj=sys.stdout.buffe
 make_copies() {  # safe copies of the live databases, in $STATE
   local n_ok n_bad
   : > "$STATE/db-include.list"; : > "$STATE/db-exclude.list"
+  if [ "${#DB_ROOTS[@]}" -eq 0 ] && [ "$WEBUI" = 0 ]; then
+    part OK "no databases to copy on this machine"
+    return 0
+  fi
   python3 -I -c "$PY_COPY" "$HOME" "$STATE/databases" "$STATE/db-include.list" \
     "$STATE/db-exclude.list" "${DB_ROOTS[@]}" > "$STATE/copies.txt" 2> "$STATE/copies.err" \
     || part WARN "the database copy stopped early (details: $STATE/copies.err)"
@@ -221,7 +234,9 @@ make_copies() {  # safe copies of the live databases, in $STATE
   [ "$n_ok" -eq 0 ] && part WARN "no database was found to copy"
 
   # Open WebUI. If this fails, the last good archive stays in the backup, and the run warns.
-  if timeout 600 "$DOCKER" exec -i "$WEBUI_CONTAINER" python3 -c "$PY_WEBUI" \
+  if [ "$WEBUI" = 0 ]; then
+    part OK "$n_ok databases copied"
+  elif timeout 600 "$DOCKER" exec -i "$WEBUI_CONTAINER" python3 -c "$PY_WEBUI" \
        > "$STATE/open-webui.tar.new" 2> "$STATE/open-webui.err" \
      && tar -tf "$STATE/open-webui.tar.new" 2>/dev/null | grep -cx 'webui.db' > /dev/null; then
     mv -f "$STATE/open-webui.tar.new" "$STATE/open-webui.tar"

@@ -1,0 +1,33 @@
+# Left out of the secureblue laptop's restic backup: programs, caches, browser profiles, trash.
+# restic exclude patterns; ~/ is expanded at run time.
+
+# Trash
+~/ai/_to_delete
+
+# The backup passwords: they are in 1Password, and a key inside its own safe is no help
+~/.config/restic
+
+# Claude Code: cache, and the program that its installer puts back
+~/.claude/cache
+~/.local/bin/claude
+
+# Browser profiles (Trivalent; the 1Password extension signs in again)
+~/.config/trivalent
+
+# Caches of desktop apps
+~/.config/**/Cache
+~/.config/**/Code Cache
+~/.config/**/GPUCache
+~/.config/**/GPUPersistentCache
+~/.config/**/DawnGraphiteCache
+~/.config/**/DawnWebGPUCache
+~/.config/**/GraphiteDawnCache
+~/.config/**/CacheStorage
+~/.config/**/CachedData
+~/.config/**/Crashpad
+~/.config/**/blob_storage
+
+# Can be built or downloaded again, anywhere
+node_modules
+.venv
+__pycache__

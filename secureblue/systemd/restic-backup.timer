@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the AI work to pCloud: 15 minutes after boot, then daily (oxps2)
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1d
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
