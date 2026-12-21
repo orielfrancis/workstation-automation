@@ -1,6 +1,7 @@
 # What the secureblue laptop's (oxps2) restic backup saves (one path per line; ~/ is expanded at run time).
 # Chosen on 2026-12-21: the AI work, settings and credentials, as on Bluefin. restic encrypts.
-# ~/Documents is NOT here: the notes are in the notes hub and on the other computers.
+# ~/Documents is NOT here, only ~/Documents/vpnconfigs (WireGuard files with private keys).
+# The notes in ~/Documents/syncshared are in the notes hub and on the other computers.
 ~/.claude
 ~/.claude.json
 ~/.config
@@ -10,6 +11,7 @@
 ~/ai
 ~/dev
 ~/.ssh
+~/Documents/vpnconfigs
 ~/.gitconfig
 ~/.bashrc
 ~/.bash_profile
