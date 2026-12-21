@@ -71,11 +71,10 @@ systemctl --user disable --now clean-to-delete.timer
 
 restic and rclone come from Homebrew: `brew install restic rclone`.
 
-1. Connect rclone to pCloud. This opens the pCloud sign-in in the browser. Answer the questions as
-   in the runbook: name `pcloud`, storage `pcloud`, the rest default.
+1. Connect rclone to pCloud. This opens the pCloud sign-in in the browser (as on the Mac and Bluefin).
 
 ```
-rclone config
+rclone config create pcloud pcloud
 ```
 
 2. Create the password file and the repository. The script prints no password.
