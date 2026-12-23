@@ -8,18 +8,7 @@
 # The backup passwords: they are in 1Password, and a key inside its own safe is no help
 ~/.config/restic
 
-# Hermes and Claude Code: programs, caches, logs
-~/.hermes/hermes-agent
-~/.hermes/installs
-~/.hermes/tools
-~/.hermes/bin
-~/.hermes/cache
-~/.hermes/audio_cache
-~/.hermes/image_cache
-~/.hermes/logs
-~/.hermes/models_dev_cache.*
-~/.hermes/*.lock
-~/.hermes/*.sock
+# Claude Code: cache
 ~/.claude/cache
 
 # Programs in ~/.local/bin that an installer puts back
