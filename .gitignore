@@ -2,3 +2,4 @@ raw/
 *.tmp
 .env
 u2f_keys
+.DS_Store
