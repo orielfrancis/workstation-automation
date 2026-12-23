@@ -22,6 +22,9 @@
 #   - Each publish adds a line to a ledger: which version of which note replaced which version.
 #     Each machine writes only its own ledger file, so the ledgers cannot conflict.
 #   - A copy that the ledger knows as replaced is OLD: it is brought up to date, never spread.
+#     Exception: a copy in a notes folder that was written after the last publish. That can be an edit
+#     that went back to an earlier text on purpose, so nothing is changed and --force FILE settles it.
+#     The sync job (notes-sync.py) does not ask: it brings such a copy up to date.
 #   - A copy that the ledger does not know is a new edit: it becomes the current version.
 #   - Two edits that were made apart from each other are NOT decided here: nothing is changed,
 #     both files are named, and --force FILE settles it.
@@ -199,6 +202,15 @@ written_apart() {  # written_apart CURRENT_FILE BEFORE_FILE(may be empty) FILE
   printf '%s\n' "$removed" | grep -qxFf - -- "$3"
 }
 
+# Was FILE written in one of the places after the last publish? Then an earlier text in it can be an
+# edit on purpose. A copy that a sync tool brought late normally keeps its old file time.
+written_after_publish() {  # written_after_publish FILE NAME
+  local d
+  [ "$(mtime "$1")" -gt "$HEAD_EPOCH" ] || return 1
+  for d in "${DESTS[@]}"; do [ "$1" -ef "$d/$2" ] && return 0; done
+  return 1
+}
+
 decide() {  # decide NAME REASON FILE...: explain, change nothing
   local name=$1 reason=$2 f; shift 2
   echo "DECISION NEEDED  $name"
@@ -261,6 +273,10 @@ publish_one() {  # 0 done, 1 error, 3 decision needed or still arriving
       echo "STILL ARRIVING  $name"
       echo "  A newer version was published on $HEAD_HOST ($HEAD_TIME) and is not on this machine yet."
       echo "  Nothing was changed. Run the same command again in a few minutes."
+      return 3
+    fi
+    if [ "$src_sha" != "$HEAD_SHA" ] && [ -z "${NOTES_SYNC_RUNNING:-}" ] && written_after_publish "$f" "$name"; then
+      decide "$name" "The first file has the text of an earlier version, but it was written after the last publish. If you went back to that text on purpose, use --force on it." "$f" "$head_file"
       return 3
     fi
     win=$head_file; win_sha=$HEAD_SHA

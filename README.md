@@ -303,6 +303,9 @@ AI-Vault/.trash
     the ledger knows as replaced is brought up to date, not spread.
   - **Edits made apart on two machines are never merged by guesswork.** The script
     changes nothing, names both files and exits with code 3. `--force FILE` settles it.
+  - **An edit that goes back to an earlier text is not undone.** If a note in one of the places has
+    an earlier text, but was written after the last publish, the script also stops with code 3.
+    `--force FILE` keeps the edit. The 5-minute sync job does not ask: it brings such a copy up to date.
   - **Every replaced version is saved** in `<syncshared>/.publish-history`, which
     Syncthing shares. `--history NAME` lists them; `--force` on one brings it back.
   - `--check` (read only) lists notes whose copies differ. `--archive` moves each
