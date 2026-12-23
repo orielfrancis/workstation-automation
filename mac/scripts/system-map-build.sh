@@ -280,7 +280,7 @@ if printf '%s' "$json" | jq -e '.facts != null' >/dev/null; then
   facts=$(facts_json | jq -s -c '.') || fail "could not read the facts"
 fi
 tl=$(timeline_json)
-fline=$(printf '%s\n' "$tl" | grep -m 1 '^FAIL ' || true)
+fline=$(grep -m 1 '^FAIL ' <<<"$tl" || true)
 [ -n "$fline" ] && fail "${fline#FAIL }"
 weeks=$(printf '%s\n' "$tl" | { grep -v '^$' || true; } | jq -s -c '
   def monday: (. + "T00:00:00Z" | fromdateiso8601) as $t | ($t - ((((($t / 86400) | floor) + 3) % 7) * 86400)) | strftime("%Y-%m-%d");
