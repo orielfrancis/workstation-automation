@@ -10,6 +10,8 @@ deploy 755 shared/scripts/auto-deploy.sh          ~/ai/sysadmin/auto-deploy/auto
 deploy 755 shared/scripts/publish-notes.sh        ~/ai/sysadmin/publish-notes.sh
 deploy 755 shared/scripts/notes-sync.py           ~/ai/sysadmin/notes-sync/notes-sync.py
 deploy 755 shared/scripts/notes-setup.sh          ~/ai/sysadmin/notes-sync/notes-setup.sh
+# Hourly pull of the agent rules (its timer or launchd agent is in the private ai-config repo)
+deploy 755 shared/scripts/pull-ai-config.sh ~/.local/bin/pull-ai-config.sh
 deploy 755 bazzite/scripts/oxps3-check.sh         ~/ai/sysadmin/oxps3-bazz/oxps3-check.sh
 deploy 755 bluefin/scripts/clean-to-delete.sh     ~/bin/clean-to-delete.sh
 # Daily restic backup to pCloud: Bluefin's script, with this laptop's lists and machine.conf

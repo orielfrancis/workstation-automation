@@ -3,6 +3,8 @@
 
 deploy 755 shared/scripts/auto-deploy.sh   ~/ai/sysadmin/auto-deploy/auto-deploy.sh
 deploy 755 shared/scripts/publish-notes.sh  ~/ai/sysadmin/publish-notes.sh
+# Hourly pull of the agent rules (its timer or launchd agent is in the private ai-config repo)
+deploy 755 shared/scripts/pull-ai-config.sh ~/.local/bin/pull-ai-config.sh
 
 # Notes hub: keep ~/ai/notes and the private GitHub repo ai-notes equal, every 5 minutes
 # (scripts deployed; the launchd agent is check only, notes-setup.sh installs it)
