@@ -2,11 +2,9 @@
 # Chosen on 2026-12-23: the AI work, settings and credentials, as on Bluefin and oxps2. restic encrypts.
 # ~/Documents, ~/Desktop and ~/Pictures are here because no other backup or sync covers them.
 # ~/Downloads is NOT here: it holds a 10 GB system image.
-# Safe copies of the live Hermes databases are added by the script.
 ~/.claude
 ~/.claude.json
 ~/.gemini
-~/.hermes
 ~/.config
 ~/.local/bin
 ~/.local/share/applications
