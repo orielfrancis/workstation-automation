@@ -1,0 +1,55 @@
+# Left out of the Bazzite laptop's restic backup: programs, caches, browser profiles, trash.
+# restic exclude patterns; ~/ is expanded at run time.
+
+# Trash, and the plain copy of the notes (they are in ~/ai/notes and in the notes hub)
+~/ai/_to_delete
+~/Documents/syncshared
+
+# The backup passwords: they are in 1Password, and a key inside its own safe is no help
+~/.config/restic
+
+# Hermes and Claude Code: programs, caches, logs
+~/.hermes/hermes-agent
+~/.hermes/installs
+~/.hermes/tools
+~/.hermes/bin
+~/.hermes/cache
+~/.hermes/audio_cache
+~/.hermes/image_cache
+~/.hermes/logs
+~/.hermes/models_dev_cache.*
+~/.hermes/*.lock
+~/.hermes/*.sock
+~/.claude/cache
+
+# Programs in ~/.local/bin that an installer puts back
+~/.local/bin/agy*
+~/.local/bin/claude
+~/.local/bin/espanso
+~/.local/bin/uv
+~/.local/bin/uvx
+
+# Browser profiles and pCloud's app data
+~/.config/BraveSoftware
+~/.config/pcloud
+
+# Caches of desktop apps
+~/.config/**/Cache
+~/.config/**/Code Cache
+~/.config/**/GPUCache
+~/.config/**/GPUPersistentCache
+~/.config/**/DawnGraphiteCache
+~/.config/**/DawnWebGPUCache
+~/.config/**/GraphiteDawnCache
+~/.config/**/CacheStorage
+~/.config/**/CachedData
+~/.config/**/CachedExtensionVSIXs
+~/.config/**/CachedProfilesData
+~/.config/**/Crashpad
+~/.config/**/blob_storage
+
+# Can be built or downloaded again, anywhere
+node_modules
+.venv
+__pycache__
+.DS_Store

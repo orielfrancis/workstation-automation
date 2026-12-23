@@ -146,5 +146,17 @@ check "secureblue: no notice for a normal run" [ ! -e "$T/notices" ]
 check "secureblue: files are saved" has "$HOME/ai/notes/a note.md" "$(restic -r "$T/repo" --password-file "$RB_PASSWORD_FILE" ls latest)"
 check "secureblue: its password file is left out" hasnt "oxps2-password" "$(restic -r "$T/repo" --password-file "$RB_PASSWORD_FILE" ls latest)"
 teardown
+# --- the Bazzite laptop's machine.conf: own password file, Hermes databases, no Open WebUI ---
+setup
+cp "$SOURCE/../bazzite/backup/machine.conf" "$T/app/machine.conf"
+RB_PASSWORD_FILE="$HOME/.config/restic/oxps3-bazz-password"
+rb init; check "bazzite: init uses its own password file" [ -s "$RB_PASSWORD_FILE" ]
+check "bazzite: no Bluefin password file is made" [ ! -e "$HOME/.config/restic/bluefin-password" ]
+rb run; check "bazzite: a run without Open WebUI is OK" has " OK " "$(last)"
+check "bazzite: the Hermes database is copied safely" has "databases/.hermes/state.db" "$(restic -r "$T/repo" --password-file "$RB_PASSWORD_FILE" ls latest)"
+check "bazzite: no notice for a normal run" [ ! -e "$T/notices" ]
+check "bazzite: files are saved" has "$HOME/ai/notes/a note.md" "$(restic -r "$T/repo" --password-file "$RB_PASSWORD_FILE" ls latest)"
+check "bazzite: its password file is left out" hasnt "oxps3-bazz-password" "$(restic -r "$T/repo" --password-file "$RB_PASSWORD_FILE" ls latest)"
+teardown
 echo "Test folder: $T"
 exit "$FAILED"

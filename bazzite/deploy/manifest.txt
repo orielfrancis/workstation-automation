@@ -1,0 +1,31 @@
+# Bazzite laptop (oxps3-bazz) deploy manifest, read by shared/scripts/auto-deploy.sh (auto-deploy.timer, hourly).
+# A spare laptop: the notes-hub scripts, the health report, the _to_delete cleanup and the restic
+# backup to pCloud. No update job: Bazzite's own uupd.timer updates the OS, Flatpak and Homebrew.
+#   deploy = installed automatically once merged to main, then verified (previous kept as .prev)
+#   check  = compared only; a difference is reported as DRIFT and applied by hand
+# Format: ACTION MODE SOURCE DEST   (DEST may start with ~/)
+
+# Scripts: deployed automatically
+deploy 755 shared/scripts/auto-deploy.sh          ~/ai/sysadmin/auto-deploy/auto-deploy.sh
+deploy 755 shared/scripts/publish-notes.sh        ~/ai/sysadmin/publish-notes.sh
+deploy 755 shared/scripts/notes-sync.py           ~/ai/sysadmin/notes-sync/notes-sync.py
+deploy 755 shared/scripts/notes-setup.sh          ~/ai/sysadmin/notes-sync/notes-setup.sh
+deploy 755 bazzite/scripts/oxps3-check.sh         ~/ai/sysadmin/oxps3-bazz/oxps3-check.sh
+deploy 755 bluefin/scripts/clean-to-delete.sh     ~/bin/clean-to-delete.sh
+# Daily restic backup to pCloud: Bluefin's script, with this laptop's lists and machine.conf
+deploy 755 bluefin/scripts/restic-backup.sh       ~/ai/sysadmin/backup/restic-backup.sh
+deploy 644 bazzite/backup/include.txt             ~/ai/sysadmin/backup/include.txt
+deploy 644 bazzite/backup/exclude.txt             ~/ai/sysadmin/backup/exclude.txt
+deploy 644 bazzite/backup/machine.conf            ~/ai/sysadmin/backup/machine.conf
+
+# systemd user units: check only. Most are the same files as on Bluefin or oxps2.
+check 644 bazzite/systemd/auto-deploy.service     ~/.config/systemd/user/auto-deploy.service
+check 644 bluefin/systemd/auto-deploy.timer       ~/.config/systemd/user/auto-deploy.timer
+check 644 bluefin/systemd/notes-sync.service      ~/.config/systemd/user/notes-sync.service
+check 644 bluefin/systemd/notes-sync.timer        ~/.config/systemd/user/notes-sync.timer
+check 644 bazzite/systemd/oxps3-health.service    ~/.config/systemd/user/oxps3-health.service
+check 644 bazzite/systemd/oxps3-health.timer      ~/.config/systemd/user/oxps3-health.timer
+check 644 bluefin/systemd/clean-to-delete.service ~/.config/systemd/user/clean-to-delete.service
+check 644 bluefin/systemd/clean-to-delete.timer   ~/.config/systemd/user/clean-to-delete.timer
+check 644 bluefin/systemd/restic-backup.service   ~/.config/systemd/user/restic-backup.service
+check 644 bazzite/systemd/restic-backup.timer     ~/.config/systemd/user/restic-backup.timer
