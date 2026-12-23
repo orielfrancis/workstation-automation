@@ -46,6 +46,17 @@ backup_ok() {
   log_ok "$f" 26 && tail -n1 "$f" | grep -q ' OK '
 }
 
+# Names every failed service, so that a fault outside this script's own list is seen too.
+# No answer from systemctl is also a fault: it must not look like "no failed services".
+failed_units() {  # failed_units LABEL [--user]
+  local label=$1 units; shift
+  if ! units=$(systemctl "$@" list-units --failed --plain --no-legend --no-pager 2>/dev/null); then
+    bad "$label: systemctl gave no answer"; return
+  fi
+  units=$(awk '{print $1}' <<< "$units" | paste -sd ' ')
+  if [ -z "$units" ]; then ok "no failed $label"; else bad "failed $label: $units"; fi
+}
+
 say "oxps3-bazz status, $(date '+%F %R')"
 say "OS: $(rpm-ostree status --booted 2>/dev/null | awk '/Version:/{print $2; exit}')"
 staged=$(rpm-ostree status --json 2>/dev/null | python3 -I -c 'import json,sys; d=json.load(sys.stdin)["deployments"]; s=[x for x in d if x.get("staged")]; print(s[0].get("version","") if s else "")' 2>/dev/null)
@@ -85,6 +96,10 @@ t "last clean-to-delete run OK (3 days)" log_ok "$HEALTH/clean-to-delete-$HOST.l
 say "Backup"
 t "restic-backup.timer active" systemctl --user is-active restic-backup.timer
 t "last backup OK (26 h) or running now" backup_ok
+
+say "Services"
+failed_units "system services"
+failed_units "user services" --user
 
 say "Security (for information)"
 say "  $(mokutil --sb-state 2>/dev/null | head -n1)"
