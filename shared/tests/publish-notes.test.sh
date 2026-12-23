@@ -21,19 +21,21 @@ setup() {
   NOW=1000000
   mkdir -p "$T"/mac/notes "$T"/xps/notes "$T"/mac/sync/AI-Vault "$T"/xps/sync/AI-Vault "$T"/mac/dl "$T"/xps/dl
 }
-pub() {  # pub MACHINE ARGS...: run the script as that machine, one minute later than the last run
+pub() {  # pub MACHINE ARGS...: run the script as that machine, one second later than the last step
   local m=$1; shift
-  NOW=$((NOW + 60))
+  NOW=$((NOW + 1))
   OUT=$(PN_NOTES="$T/$m/notes" PN_SYNC="$T/$m/sync" PN_VAULT="$T/$m/sync/AI-Vault" PN_DOWNLOADS="$T/$m/dl" \
     PN_HOST="$m" PN_NOW="$NOW" /bin/bash "$SCRIPT" "$@" 2>&1)
   RC=$?
 }
 TICK=0
-write() {  # write FILE TEXT...: one line per TEXT, with a file time that always moves forward
+write() {  # write FILE TEXT...: one line per TEXT, one minute later than the last write.
+  # The clock of the runs (NOW) follows the file time, as on a real machine.
   local f=$1; shift
   printf '%s\n' "$@" > "$f"
   TICK=$((TICK + 1))
   touch -t "20260101$(printf '%02d%02d' $((TICK / 60)) $((TICK % 60)))" "$f"
+  NOW=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")
 }
 newer_wins() {  # the later file time wins; a ledger only grows, so there the longer one wins
   ( cd "$1" && find . -type f ) | while IFS= read -r f; do
@@ -185,6 +187,26 @@ test_undo_with_force_and_go_on() {
   pub mac "$T/mac/notes/$N"; check "stays" everywhere mac "v1|" && check "ok" rc 0 || return 1
   sync_all; pub xps "$T/xps/notes/$N"; check "xps too" everywhere xps "v1|" || return 1
   write "$T/xps/notes/$N" v1 v4; pub xps "$T/xps/notes/$N"; check "and goes on" everywhere xps "v1|v4|"
+}
+
+test_edit_back_to_an_earlier_text_is_not_undone() {
+  write "$T/mac/notes/$N" a; pub mac "$T/mac/notes/$N"
+  write "$T/mac/notes/$N" a "done soon"; pub mac "$T/mac/notes/$N"
+  write "$T/mac/notes/$N" a; pub mac "$T/mac/notes/$N"      # the line is removed: the text of the first version
+  check "stops" has "DECISION NEEDED" && check "says why" has "earlier version" && check "exit 3" rc 3 &&
+  check "the edit is still there" [ "$(text "$T/mac/notes/$N")" = "a|" ] &&
+  check "the others did not change" [ "$(text "$T/mac/sync/ai-notes/$N")" = "a|done soon|" ] || return 1
+  pub mac --force "$T/mac/notes/$N"
+  check "--force settles it" everywhere mac "a|" && check "ok" rc 0 || return 1
+  sync_all; pub xps "$T/xps/notes/$N"; check "xps too" everywhere xps "a|"
+}
+
+test_the_sync_job_repairs_an_old_copy_by_itself() {
+  write "$T/mac/notes/$N" a; pub mac "$T/mac/notes/$N"
+  write "$T/mac/notes/$N" a b; pub mac "$T/mac/notes/$N"
+  write "$T/mac/notes/$N" a                                 # a sync tool brings it back with a new file time
+  NOTES_SYNC_RUNNING=1 pub mac "$T/mac/notes/$N"
+  check "newest version is back" everywhere mac "a|b|" && check "ok" rc 0
 }
 
 test_check_and_odd_names() {
