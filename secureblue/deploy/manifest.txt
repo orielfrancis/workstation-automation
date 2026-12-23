@@ -11,6 +11,8 @@ deploy 755 shared/scripts/auto-deploy.sh            ~/ai/sysadmin/auto-deploy/au
 deploy 755 shared/scripts/publish-notes.sh          ~/ai/sysadmin/publish-notes.sh
 deploy 755 shared/scripts/notes-sync.py             ~/ai/sysadmin/notes-sync/notes-sync.py
 deploy 755 shared/scripts/notes-setup.sh            ~/ai/sysadmin/notes-sync/notes-setup.sh
+# Hourly pull of the agent rules (its timer or launchd agent is in the private ai-config repo)
+deploy 755 shared/scripts/pull-ai-config.sh ~/.local/bin/pull-ai-config.sh
 deploy 755 secureblue/scripts/flatpak-update.sh   ~/ai/sysadmin/flatpak-update/flatpak-update.sh
 deploy 755 secureblue/scripts/oxps2-check.sh      ~/ai/sysadmin/oxps2/oxps2-check.sh
 deploy 755 bluefin/scripts/clean-to-delete.sh     ~/bin/clean-to-delete.sh

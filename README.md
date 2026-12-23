@@ -97,12 +97,14 @@ mac/
 shared/
 ├── tests/
 │   ├── notes-sync.test.sh     a pretend GitHub, web session and two machines (Mac and Linux)
-│   └── publish-notes.test.sh  two pretend machines: stale copies, edits on both, undo (Mac and Linux)
+│   ├── publish-notes.test.sh  two pretend machines: stale copies, edits on both, undo (Mac and Linux)
+│   └── pull-ai-config.test.sh a pretend GitHub: updates, merged and open branches, failures (Mac and Linux)
 └── scripts/
     ├── auto-deploy.sh        pull main, deploy merged scripts, verify, report drift (both machines)
     ├── notes-setup.sh        connect a computer to the notes hub, or disconnect it
     ├── notes-sync.py         keep the notes and the private notes hub on GitHub equal
     ├── publish-notes.sh      put a note in every notes location, from either machine (pubmdnotes)
+    ├── pull-ai-config.sh     hourly: keep the agent rules (ai-config, stack-map) up to date
     └── router-network-report.sh  read-only report, installed by hand on the home router
 ```
 
@@ -431,6 +433,16 @@ logs, notices and reports say what happened.
   can read the other's). Notices: on a deploy, on an error, when drift first
   appears, and on the second pull failure in a row. Try it safely with
   `auto-deploy.sh REPO MANIFEST --dry-run`.
+- **Rules pull.** `shared/scripts/pull-ai-config.sh` runs hourly on every machine with
+  auto-deploy and brings `~/dev/ai-config` and, on the laptops, `~/dev/stack-map` to
+  GitHub's `main`. (On the Mac, the Setup Map build pulls stack-map.) If a folder is on
+  another branch, the script returns it to `main` only when that branch was pushed, is
+  fully merged, has no uncommitted files and was not touched for an hour. It never
+  commits, pushes, merges or deletes a branch. One log line per run:
+  `~/ai/notes/health/ai-config-pull-<host>.log`. `WARN`: stack-map failed, or a folder
+  is behind and its last commit is 7 days old. `FAIL`: ai-config failed. One notice on
+  the second problem in a row. The timer and the launchd agent are in the private
+  ai-config repo. Tests: `bash shared/tests/pull-ai-config.test.sh`.
 - **Drift and status in the health report.** `health-check.sh` adds read-only
   sections for both machines' auto-deploy status, the ai-config pulls, Claude
   Desktop auto-update and open PRs.

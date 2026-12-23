@@ -14,6 +14,8 @@ deploy 755 bluefin/scripts/obsidian-vault-check.sh  ~/ai/sysadmin/obsidian/obsid
 deploy 755 shared/scripts/publish-notes.sh          ~/ai/sysadmin/publish-notes.sh
 deploy 755 shared/scripts/notes-sync.py             ~/ai/sysadmin/notes-sync/notes-sync.py
 deploy 755 shared/scripts/notes-setup.sh            ~/ai/sysadmin/notes-sync/notes-setup.sh
+# Hourly pull of the agent rules (its timer or launchd agent is in the private ai-config repo)
+deploy 755 shared/scripts/pull-ai-config.sh ~/.local/bin/pull-ai-config.sh
 deploy 755 shared/scripts/stack-facts.sh            ~/ai/sysadmin/stack-facts/stack-facts.sh
 deploy 755 bluefin/scripts/claude-desktop-appimage.sh ~/ai/sysadmin/claude-desktop/claude-desktop-appimage.sh
 deploy 755 bluefin/scripts/model-watch.py           ~/ai/sysadmin/model-watch/model-watch.py
