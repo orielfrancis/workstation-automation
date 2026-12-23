@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily read-only health report for oxps3-bazz
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=5min
+ExecStart=/bin/bash %h/ai/sysadmin/oxps3-bazz/oxps3-check.sh --report
