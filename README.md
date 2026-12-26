@@ -187,6 +187,9 @@ that task needed the Claude app on the Mac, stopped when the app was closed, and
   is not copied.
 - **Log:** `mac-health-<host>.log`, one line per run. The laptop's report reads it, repeats what needs
   you, and says so when last night's run is missing.
+- **GitHub checks:** one read-only question to GitHub, with the `gh` sign-in of the Mac. A repo whose
+  automatic checks failed on the newest commit of its main branch goes to "Needs you", with a link. If
+  GitHub gives no answer, the report says that too.
 - **Try it:** `~/ai/sysadmin/health/mac-health-check.sh --dry-run` prints the report and saves nothing.
 - **Tests** (run on the Mac): `bash mac/tests/mac-health-check.test.sh`
 
