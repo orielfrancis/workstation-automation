@@ -134,6 +134,20 @@ $(lpstat -v 2>/dev/null)
 EOF
 row "Printers" "${p#, }" Info
 
+# ---------- GitHub ----------
+# One read-only question: the state of the automatic checks on the newest commit of each repo.
+# The answer becomes one line with the number of repos that have checks, then one line per failed repo.
+# shellcheck disable=SC2016  # the $ belongs to jq
+gh=$(limit 60 gh api graphql -f query='{viewer{repositories(first:100,ownerAffiliations:OWNER,isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{nameWithOwner defaultBranchRef{target{... on Commit{statusCheckRollup{state}}}}}}}}' |
+  jq -r 'if .errors then error("no answer") else . end | .data.viewer.repositories.nodes
+    | map({n: .nameWithOwner, s: .defaultBranchRef.target.statusCheckRollup.state} | select(.s))
+    | length, (.[] | select(.s == "FAILURE" or .s == "ERROR") | "\(.n) (https://github.com/\(.n)/actions)")' 2>/dev/null)
+total=$(printf '%s\n' "$gh" | head -1); failed=$(printf '%s\n' "$gh" | sed 1d | awk '{printf "%s%s", (NR>1?", ":""), $0}')
+if [ -n "$failed" ]; then row "GitHub checks" "Failed: $failed" Attention; need "**GitHub check failed:** the newest version of $failed. Open the link and look which step failed."
+elif [ -n "$total" ]; then row "GitHub checks" "All $total repos with checks are fine" OK
+elif [ -n "${SSH_CONNECTION:-}" ]; then row "GitHub checks" "Not checked (the keychain is closed over SSH)" Info
+else row "GitHub checks" "Could not be read" Attention; need "**GitHub checks could not be read.** Check the network, then the sign-in: \`gh auth status\`"; fi
+
 # ---------- this Mac's own jobs ----------
 age_hours() {  # hours since the time at the start of a log line; 9999 if it cannot be read
   local t; t=$(date -j -f %Y-%m-%dT%H:%M:%S%z "$1" +%s 2>/dev/null) || { echo 9999; return; }

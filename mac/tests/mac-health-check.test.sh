@@ -7,6 +7,14 @@ HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../scripts/mac-health-check.s
 FAILED=0; T=$(mktemp -d); trap 'rm -r "$T"' EXIT
 HOST=$(hostname -s)
 fake() { printf '#!/bin/bash\n%s\n' "$2" > "$T/bin/$1"; chmod +x "$T/bin/$1"; }
+# github STATE1 STATE2: a stand-in for gh with GitHub's answer for two repos with checks and one without
+github() {
+  printf "echo '"
+  printf '{"data":{"viewer":{"repositories":{"nodes":['
+  printf '{"nameWithOwner":"me/%s","defaultBranchRef":{"target":{"statusCheckRollup":{"state":"%s"}}}},' notes "$1" tools "$2"
+  printf '{"nameWithOwner":"me/plain","defaultBranchRef":{"target":{"statusCheckRollup":null}}},{"nameWithOwner":"me/empty","defaultBranchRef":null}'
+  printf "]}}}}'"
+}
 fresh() {
   [ ! -d "$T/home" ] || rm -r "${T:?}/home"; [ ! -d "$T/bin" ] || rm -r "${T:?}/bin"
   mkdir -p "$T/bin" "$T/home/ai/notes/health" "$T/home/Library/Logs/DiagnosticReports"
@@ -23,6 +31,7 @@ fresh() {
   fake tailscale 'case $1 in ip) echo 100.64.0.1 ;; esac'; fake curl 'echo "{\"version\":\"0.40.1\"}"'
   fake pgrep 'exit 0'; fake nc 'exit 0'; fake lpstat 'echo "device for Canon: lpd://192.0.2.5/"'
   fake claude 'case $1 in --version) echo "2.1.0 (Claude Code)" ;; *) echo "{"; echo "  \"loggedIn\": true,"; echo "  \"loginExpiresAt\": \"2027-03-01T00:00:00Z\""; echo "}" ;; esac'
+  fake gh "$(github SUCCESS SUCCESS)"
   fake osascript 'echo "${@: -1}" >> "$HOME/notices"'
   NOW=$(date -j -f "%Y-%m-%d %H:%M:%S" "2026-12-16 02:50:00" +%s)   # a Wednesday
   local j
@@ -50,6 +59,14 @@ bad "Ollama silent" curl 'exit 7' "Ollama does not answer"
 bad "pCloud not running" pgrep 'exit 1' "pCloud Drive is not running"
 bad "Claude signed out" claude 'echo "\"loggedIn\": false"' "is not signed in"
 bad "Claude sign-in ends soon" claude 'echo "\"loggedIn\": true, \"loginExpiresAt\": \"2026-12-19T00:00:00Z\""' "before 2026-12-19"
+bad "a failed GitHub check" gh "$(github FAILURE SUCCESS)" "GitHub check failed:.* me/notes (https://github.com/me/notes/actions)"
+bad "two failed GitHub checks are one item" gh "$(github FAILURE ERROR)" "me/notes (.*), me/tools ("
+bad "GitHub gives no answer" gh 'exit 1' "GitHub checks could not be read"
+bad "GitHub answers with an error" gh 'echo "{\"errors\":[{\"message\":\"x\"}],\"data\":{\"viewer\":{\"repositories\":{\"nodes\":[]}}}}"' "GitHub checks could not be read"
+fresh; run; ok "only repos with checks are counted" 'grep -q "| GitHub checks | All 2 repos with checks are fine | OK |" "$R"'
+fresh; fake gh "$(github PENDING SUCCESS)"; run; ok "a GitHub check that still runs is no alarm" 'grep -q "| GitHub checks |" "$R" && grep -q "^Status: OK" "$R"'
+fresh; fake gh 'exit 1'; SSH_CONNECTION=x HOME="$T/home" MH_STUBS="$T/bin" MH_NOW="$NOW" /bin/bash "$SCRIPT"
+ok "over SSH, GitHub without an answer is no alarm" 'grep -q "| GitHub checks | Not checked" "$R" && grep -q "^Status: OK" "$R"'
 fresh; fake nc 'exit 1'; run; ok "a printer that is off is no alarm" 'grep -q "Canon off" "$R" && grep -q "^Status: OK" "$R"'
 fresh; echo "2026-12-16T02:00:00-0500 FAIL no network" > "$T/home/ai/notes/health/restic-backup-$HOST.log"; run
 ok "a failed job" 'grep -q "restic-backup failed" "$R"'
