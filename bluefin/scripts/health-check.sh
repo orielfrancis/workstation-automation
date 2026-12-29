@@ -78,6 +78,7 @@ run() { local title="$1"; shift; section "$title"; timeout 180 "$@" 2>&1 </dev/n
   run "Claude Desktop auto-update" bash -c 'cat "$1" 2>/dev/null || echo "no status file"; echo "last runs:"; tail -n 3 "$HOME"/ai/notes/health/claude-desktop-autoupdate-*.log 2>/dev/null || echo "no log yet"' _ "$CD_STATUS"
   # shellcheck disable=SC2016
   run "Model watch (weekly), last run" bash -c 'for f in "$HOME"/ai/notes/health/model-watch-*.log; do [ -e "$f" ] || { echo "no log yet"; break; }; tail -n 1 "$f"; done'
+  run "Left 4 Dead 2 watchlist (l4d2-watch)" systemctl --user show l4d2-watch.service -p LoadState,UnitFileState,ActiveState,SubState,NRestarts
   run "Hermes phone access"             "$HOME/ai/sysadmin/health/hermes-phone-check.sh"
   run "Open pull requests waiting for review (GitHub)" "$GH" api graphql -f query='{viewer{pullRequests(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:ASC}){nodes{url title createdAt}}}}' --jq '.data.viewer.pullRequests.nodes[] | "PR: \(.url) | \(.title) | opened \(.createdAt[0:10])"'
 } > "$RAW" 2>&1
@@ -112,7 +113,7 @@ Bluetooth SCO or hands-free messages mean a headset was in call/voice mode; list
 Bluefin auto-updates nightly via uupd at about 4:00-4:15 AM, before this report; a staged rpm-ostree deployment just means reboot when convenient (Info, not Attention). \
 1Password is a Homebrew cask upgraded only by hand: flag Attention if it shows 'Not installed' or 'program: MISSING', and if an update is waiting list it as Attention with the command 'brew upgrade --cask 1password-gui-linux' (needs one sudo/YubiKey tap). \
 Journal errors are given as grouped counts across the full 24 hours (digits replaced by N): summarize them by count and source, and call out anything new compared with the previous report. \
-Automation sections (auto-deploy and drift, LLM Wiki git backup, restic backup per machine, ai-config pull, Claude Desktop auto-update, Hermes phone access, open pull requests): give each one table row with its result; \
+Automation sections (auto-deploy and drift, LLM Wiki git backup, restic backup per machine, ai-config pull, Claude Desktop auto-update, Hermes phone access, Left 4 Dead 2 watchlist, open pull requests): give each one table row with its result; \
 a separate 'Needs you' section is appended to the report by the script, so do not repeat those items as action items. \
 Do not invent data. If a section errored or is missing, say so. Output only the report."
 if [ -n "$PREV" ]; then
@@ -225,6 +226,15 @@ case "$hp" in
   *) need "**Hermes on the phones:** the check did not finish. Run \`~/ai/sysadmin/health/hermes-phone-check.sh\` to see why." ;;
 esac
 # hermes-phone: end
+# l4d2-watch: start (bluefin/tests/l4d2-watch.test.sh runs the lines up to "end")
+# Quiet when it is not installed or switched off on purpose. The state "failed" is reported by
+# "Failed user service" below. The service belongs to the desktop session, so it stops without a login.
+l4=$(sed -n '/^===== Left 4 Dead 2 watchlist/,/^===== [^L]/p' "$RAW")
+if grep -q '^UnitFileState=enabled' <<<"$l4" && ! grep -qE '^ActiveState=(active|failed)' <<<"$l4" \
+  && ! grep -q '^NOT LOGGED IN' "$RAW"; then
+  need "**Left 4 Dead 2 watchlist is not running:** you get no alerts in the game. Start it with \`systemctl --user restart l4d2-watch\`."
+fi
+# l4d2-watch: end
 while read -r line; do
   need "**Review and merge:** ${line#PR: }"
 done < <(sed -n '/^===== Open pull requests/,/^===== /p' "$RAW" | grep '^PR: ')

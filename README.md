@@ -43,6 +43,7 @@ bluefin/
 │   └── uresourced.service.d/restart.conf   drop-in: restart Fedora's uresourced user service after a crash
 ├── tests/
 │   ├── hermes-phone-check.test.sh  tests for the Hermes phone check
+│   ├── l4d2-watch.test.sh   tests for the l4d2-watch lines of the health check
 │   └── restic-backup.test.sh  tests for the restic backup (bash bluefin/tests/...)
 └── uupd/
     └── config.json           turns off uupd's brew module (installed to /etc/uupd/config.json; system-level, needs sudo)
